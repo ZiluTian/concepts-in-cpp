@@ -33,6 +33,12 @@ modern C++ clicks a chapter from the site and needs to be *taught*, not handed s
 
 ## Rules of thumb
 
+- **Step by step, never dense.** Explanations are numbered walkthroughs (an `<ol>` of
+  3–6 steps), each step one concrete sentence. State *what each sentence refers to*:
+  an expression, a variable, an object, or a type — e.g. "the name `x` is an lvalue
+  expression", not "lvalues have identity". Never leave the reader guessing whether a
+  comment describes the lhs, the rhs, or the whole expression.
+
 - **Problem first, always.** Open each section with the concrete problem — what
   breaks, what error you'd get, what you can't express — *before* the construct that
   fixes it (MiniShield-book pattern: "state the concrete problem first: what would
