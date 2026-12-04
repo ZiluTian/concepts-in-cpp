@@ -129,6 +129,49 @@ where every gap found so far lived:
    scope prefix.
 10. **Literal/format syntax** — format specs (`"{:>8}"`), bit masks (`t & (N - 1)`),
     `inline constexpr` header-defined constants.
+11. **Dependency & provenance** — a user-defined function/type used in a snippet
+    without a declaration or a provenance statement (`parse` in ch04 §4.1 was the
+    caught example); missing `#include`s; an excerpt that cannot compile standalone.
+    Every snippet gets the executable-or-preamble treatment above.
+
+## Failure modes observed (do not repeat)
+
+1. **Verbatim became the goal instead of the means.** "Copy real code" produced
+   fragments that were true to the source but insufficient for the reader:
+   `parse(...)` appeared in a snippet with no declaration, no includes, and no
+   provenance, so the reader could not tell whether it was standard, chapter-defined,
+   or from an earlier chapter. Fidelity to source is necessary; *sufficiency for the
+   reader* is the bar.
+2. **The reader was imagined with the repo open.** The site renders each README alone —
+   no headers, no include path, no `main.cpp` next to it. A snippet that only makes
+   sense beside the library is broken on the primary reading surface.
+3. **Verification measured the wrong thing.** "Snippets verbatim-verified" and
+   "chapter builds clean" prove the *library* compiles; nothing extracted the snippets
+   and compiled *them*. The checks measured fidelity, never executability.
+4. **Audit families missed semantic dependencies.** The syntax-gap sweep covered
+   declarators and template-parameter lists — syntactic gaps — but not provenance
+   (where does this name come from, and can I compile this?). Both families must be
+   swept on every pass.
+
+## Snippets: executable or explicitly dependent
+
+- **Every fenced snippet must compile as shown.** Two accepted forms:
+  1. **Complete program** — `#include` lines, `int main()`, and the expected printed
+     output as a comment (the teaching default; prefer this).
+  2. **Excerpt with a dependency preamble** inside the same fence: the `#include`
+     lines (std headers, plus the chapter header with the `-I` flag needed to find
+     it), then the *verbatim* declaration of every user-defined name the snippet
+     uses, each with a provenance comment: `// <- chapter-defined, §4.8` or
+     `// <- standard library`.
+- **Never a name without provenance.** Every function, type, and macro a snippet
+  uses must be identified in prose or preamble as standard library (say which header),
+  chapter-defined (say where, verbatim signature), or from an earlier chapter
+  (cross-reference). The reader must never have to guess whether `parse` is a std
+  function, this chapter's, or the previous chapter's.
+- **Compile the fences, not just the chapter.** Before committing, extract each
+  snippet to a temp file and compile it (`vcvars64` + `cl /std:c++latest /W4 /EHsc
+  /I <chapter>/include`); run every snippet that claims an output. A snippet that
+  does not compile is a bug in the lesson, not a feature of the prose.
 
 ## Voice
 
@@ -153,3 +196,6 @@ hand-waving. Short paragraphs; every sentence carries information.
 - [ ] Numeric/layout claims measured on the target toolchain (probe + `reserve()`
       where counts must be deterministic), not quoted from folklore.
 - [ ] Audit-style edits are pure insertions: `git diff --numstat` shows 0 deletions.
+- [ ] Every snippet compiles as shown (complete program, or dependency preamble with
+      includes + verbatim user-defined declarations + provenance); snippets that claim
+      an output were executed and match.

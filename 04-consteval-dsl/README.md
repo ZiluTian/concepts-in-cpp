@@ -21,13 +21,27 @@ and stores the answer in the object file as a constant. Nothing of this "program
 reaches the CPU: the build itself is the runtime.
 
 ```cpp
-constexpr std::array<int, 5> baked = {   // <- the COMPILER ran these five parses
-    parse("1+2*3").value,     // 1 + (2*3)   == 7
-    parse("(1+2)*3").value,   // 9
-    parse("10-3-2").value,    // (10-3)-2    == 5
-    parse("-1-2").value,      // -1 then -2  == -3
-    parse("8/2/2").value,     // (8/2)/2     == 2
-};
+#include "cdsl/constdsl.hpp"   // <- chapter header (compile with -I include); provides
+                               //    parse, result<T>, cstring<N>
+#include <array>               // <- std::array
+#include <cstdio>              // <- std::printf
+
+// parse is USER-DEFINED, not standard library: this chapter's own consteval
+// parser, declared verbatim in include/cdsl/constdsl.hpp as
+//   template<std::size_t N>
+//   consteval result<int> parse(const char (&s)[N]);
+// It parses a string LITERAL at compile time; .value reads the result (§4.8).
+
+int main() {
+    constexpr std::array<int, 5> baked = {   // <- the COMPILER ran these five parses
+        parse("1+2*3").value,     // 1 + (2*3)   == 7
+        parse("(1+2)*3").value,   // 9
+        parse("10-3-2").value,    // (10-3)-2    == 5
+        parse("-1-2").value,      // -1 then -2  == -3
+        parse("8/2/2").value,     // (8/2)/2     == 2
+    };
+    for (int v : baked) std::printf("%d ", v);   // prints: 7 9 5 -3 2
+}
 ```
 
 **Check:** what actually ends up in `demo04.exe` for these five values? → *The integers
