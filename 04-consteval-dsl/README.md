@@ -59,8 +59,26 @@ mutable afterwards). A DSL wants the obligation: `parse("...")` should only ever
 literals.
 
 ```cpp
-static constexpr rgb_res good = parse_rgb("#FF8040");  // <- consteval call, frozen into constant storage
-static constexpr rgb_res low  = parse_rgb("#010203");
+#include "cdsl/constdsl.hpp"   // <- chapter header (compile with -I include); provides parse_rgb, rgb_res, rgb_t
+#include <cstdio>              // <- std::printf
+
+// parse_rgb and rgb_res are USER-DEFINED, not standard library: this chapter's
+// own consteval "#RRGGBB" finite-state machine, declared verbatim in
+// include/cdsl/constdsl.hpp (namespace ct) as:
+//   struct rgb_t  { std::uint8_t r, g, b; };
+//   struct rgb_res { bool ok; rgb_t v; int bad_pos; };
+//   template<std::size_t N> consteval rgb_res parse_rgb(const char (&s)[N]);
+
+using namespace ct;   // <- the chapter's names live in namespace ct
+
+int main() {
+    static constexpr rgb_res good = parse_rgb("#FF8040");  // <- consteval call, frozen into constant storage
+    static constexpr rgb_res low  = parse_rgb("#010203");
+    std::printf("good: r=%d g=%d b=%d   low: r=%d g=%d b=%d\n",
+                (int)good.v.r, (int)good.v.g, (int)good.v.b,
+                (int)low.v.r, (int)low.v.g, (int)low.v.b);
+    // prints: good: r=255 g=128 b=64   low: r=1 g=2 b=3
+}
 ```
 
 **Check:** what happens if you call a `consteval` function with a value only known at
@@ -78,15 +96,33 @@ runtime, which is the whole point. Its sibling `str_span` is a `(const char*, si
 view — the runtime side of the same data, which the parser is written against.
 
 ```cpp
-static_assert(N >= 1, "cstring needs at least the null terminator");
+#include <cstddef>   // <- std::size_t
+#include <cstdio>    // <- std::printf
 
-// consteval: this constructor is usable ONLY in constant expressions.
-consteval cstring(const char (&s)[N]) {
-    for (std::size_t i = 0; i < N; ++i) d[i] = s[i];
+// cstring<N> is USER-DEFINED, not standard library: this chapter's compile-time
+// string. The snippet below are its members, declared verbatim from
+// include/cdsl/constdsl.hpp (namespace ct); the data member `d` and the class
+// shell are the context the members live in:
+template<std::size_t N>
+struct cstring {
+    char d[N]{};
+
+    static_assert(N >= 1, "cstring needs at least the null terminator");
+
+    // consteval: this constructor is usable ONLY in constant expressions.
+    consteval cstring(const char (&s)[N]) {
+        for (std::size_t i = 0; i < N; ++i) d[i] = s[i];
+    }
+
+    constexpr const char* data() const { return d; }
+    constexpr std::size_t size() const { return N - 1; }   // <- N counts the null terminator
+};
+
+int main() {
+    constexpr cstring<9> word{"concepts"};   // <- consteval ctor: only legal in constant expressions
+    std::printf("size=%zu data=%s\n", word.size(), word.data());
+    // prints: size=8 data=concepts
 }
-
-constexpr const char* data() const { return d; }
-constexpr std::size_t size() const { return N - 1; }   // <- N counts the null terminator
 ```
 
 **Check:** why must `N` be a template parameter instead of a member variable? → *A type
@@ -120,11 +156,46 @@ function arguments — so the value must enter through `<>`. The expression is n
 compiler can inspect: fold it, measure it, or reject it.
 
 ```cpp
+#include <cstdio>   // <- std::printf
+
+// The AST machinery below is USER-DEFINED (this chapter, namespace ct). The
+// snippet defines `lit` and builds an expression; its dependencies are declared
+// verbatim here from include/cdsl/constdsl.hpp:
+template<int V>
+struct num { static constexpr int v = V; };   // <- chapter-defined, §4.4
+
+template<class L, class R>
+struct add { static constexpr int tag = 1; using left = L; using right = R; };   // <- chapter-defined
+
+template<class L, class R>
+struct mul { static constexpr int tag = 3; using left = L; using right = R; };   // <- chapter-defined
+
+template<class T>
+concept ast = requires { T::v; } || requires { T::tag; };   // <- chapter-defined, §4.5
+
+template<class A, class B>
+    requires ast<A> && ast<B>
+constexpr add<A, B> operator+(A, B) { return {}; }   // <- chapter-defined, §4.5
+
+template<class A, class B>
+    requires ast<A> && ast<B>
+constexpr mul<A, B> operator*(A, B) { return {}; }   // <- chapter-defined, §4.5
+
+// --- the snippet (verbatim from the chapter) ---
 // Leaf: the value goes into the type via the template argument.
 template<int V>
 constexpr num<V> lit() noexcept { return {}; }   // <- lit<2>() has type num<2>
 
 constexpr auto e14 = lit<2>() + lit<3>() * lit<4>();   // 2 + (3*4) == 14
+
+// The expression's value lives in its TYPE — prove the top node is `add`:
+static_assert(decltype(e14)::tag == 1, "top node of 2+3*4 must be add");
+
+int main() {
+    std::printf("e14 is a TYPE: add<num<2>, mul<num<3>, num<4>>> (tag %d = add)\n",
+                (int)decltype(e14)::tag);
+    // prints: e14 is a TYPE: add<num<2>, mul<num<3>, num<4>>> (tag 1 = add)
+}
 ```
 
 Reading `template<int V> constexpr num<V> lit() noexcept`, part by part:
@@ -149,12 +220,32 @@ operator node), and the operators are constrained with `requires ast<A> && ast<B
 plain `int` satisfies neither, so a runtime value can't sneak into the tree.
 
 ```cpp
+#include <cstdio>   // <- std::printf
+
+// num and add are USER-DEFINED (this chapter, namespace ct); declared verbatim
+// from include/cdsl/constdsl.hpp — they are the types the gated operator builds:
+template<int V>
+struct num { static constexpr int v = V; };   // <- chapter-defined, §4.4
+
+template<class L, class R>
+struct add { static constexpr int tag = 1; using left = L; using right = R; };   // <- chapter-defined
+
+// --- the snippet (verbatim from the chapter) ---
 template<class T>
 concept ast = requires { T::v; } || requires { T::tag; };
 
 template<class A, class B>
     requires ast<A> && ast<B>
 constexpr add<A, B> operator+(A, B) { return {}; }   // <- returns a TYPE, computes nothing
+
+int main() {
+    static_assert(ast<num<1>>);            // num has ::v  -> a DSL node
+    static_assert(!ast<int>);              // int has neither ::v nor ::tag
+    static_assert(decltype(num<2>{} + num<3>{})::tag == 1);   // + builds an add node
+    std::printf("ast<num<1>>=%d  ast<int>=%d  (num<2>+num<3>) builds add<...> (tag 1)\n",
+                (int)ast<num<1>>, (int)ast<int>);
+    // prints: ast<num<1>>=1  ast<int>=0  (num<2>+num<3>) builds add<...> (tag 1)
+}
 ```
 
 Reading the gate, part by part:
@@ -192,6 +283,18 @@ The answer lives in the type: `depth<E>` exposes the compile-time integer as a s
 member named `value`, which is why the proof reads `depth<...>::value`.
 
 ```cpp
+#include "cdsl/constdsl.hpp"   // <- chapter header; provides the AST (num, add, sub, mul, neg, ast, gated operators) and lit
+#include <cstdio>              // <- std::printf
+
+using namespace ct;   // <- the chapter's AST names live in namespace ct
+
+// The snippet defines `eval`, a chapter function (namespace ct). It is placed
+// in namespace demo so this definition does not clash with the header's own
+// ct::eval — same body, verbatim. Its dependencies (num/add/... and
+// std::convertible_to from <concepts>) come from the header.
+namespace demo {
+
+// --- the snippet (verbatim from the chapter) ---
 template<class E>
 constexpr int eval() {
     if constexpr (requires { { E::v } -> std::convertible_to<int>; }) {
@@ -203,6 +306,14 @@ constexpr int eval() {
         if constexpr (t == 3) return eval<typename E::left>() * eval<typename E::right>();
         return -eval<typename E::left>();              // t == 4 (neg)
     }
+}
+
+} // namespace demo
+
+int main() {
+    constexpr int v14 = demo::eval<add<num<2>, mul<num<3>, num<4>>>>();   // <- folds the type at compile time
+    std::printf("eval of add<num<2>, mul<num<3>, num<4>>> = %d\n", v14);
+    // prints: eval of add<num<2>, mul<num<3>, num<4>>> = 14
 }
 ```
 
@@ -237,15 +348,35 @@ only its own operators. Precedence falls out of the call structure (the deeper l
 tighter), and left-associativity comes from the loop folding left.
 
 ```cpp
+#include "cdsl/constdsl.hpp"   // <- chapter header; provides parse, parse_factor, ctx, result<T>, str_span
+#include <cstdio>              // <- std::printf
+
+using namespace ct;            // <- ct::result, ct::str_span, ct::parse
+using namespace ct::detail;    // <- ct::detail::parse_factor, ctx (the parser's internals)
+
+// The grammar (verbatim comment block from the chapter):
 //   expr   := term ( ('+'|'-') term )*       left-associative
 //   term   := factor ( ('*'|'/') factor )*   left-associative
 //   factor := '-' factor | '(' expr ')' | digits
 
+// The unary-minus branch, verbatim from parse_factor, wrapped in a function so
+// it compiles. parse_factor, ctx, result<int> are chapter-defined (namespace
+// ct / ct::detail) — provided by the header include above.
+constexpr result<int> unary_minus_branch(ctx& c, char c0) {
     if (c0 == '-') {                       // unary minus: factor := '-' factor
         ++c.pos;
         auto r = parse_factor(c);          // <- recursion: '(' re-enters parse_expr the same way
         return r.ok ? result<int>(-r.value) : r;
     }
+    return result<int>::error();
+}
+
+int main() {
+    // The real parser handles "-7" through this same branch:
+    constexpr int v = parse("-7").value;   // <- consteval: the compiler ran the parser
+    std::printf("parse(\"-7\") = %d\n", v);
+    // prints: parse("-7") = -7
+}
 ```
 
 The `result<int>` in the snippet is the hand-rolled `{ok, value}` return type — §4.8 gives
@@ -265,6 +396,13 @@ ancestor of C++23's `std::expected` (project 05 uses the real thing). The result
 the only portable error channel constant evaluation supports.
 
 ```cpp
+#include <utility>   // <- std::move (used by the value ctor)
+#include <cstdio>    // <- std::printf
+
+// result<T> is USER-DEFINED, not standard library: this chapter's hand-rolled
+// {ok, value} pair — the compile-time ancestor of C++23's std::expected.
+// Declared verbatim from include/cdsl/constdsl.hpp (namespace ct); the closing
+// brace completes the struct:
 template<class T>
 struct result {
     bool ok = false;
@@ -276,6 +414,15 @@ struct result {
     constexpr result() = default;
     constexpr explicit result(T v) : ok(true), value(std::move(v)) {}
     static constexpr result error() { return {}; }   // <- failure is a VALUE, not an exception
+};
+
+int main() {
+    constexpr result<int> good = result<int>(42);
+    constexpr result<int> bad  = result<int>::error();
+    std::printf("good: ok=%d value=%d   bad: ok=%d\n",
+                (int)good.ok, good.value, (int)bad.ok);
+    // prints: good: ok=1 value=42   bad: ok=0
+}
 ```
 
 **Check:** why can't the parser just `throw` on bad input? → *A `consteval` call may be
@@ -293,6 +440,18 @@ not by convention. The demo proves the two agree: 100,000 runtime parses of
 `"2 + 3 * 4"` all match the compile-time constant 14.
 
 ```cpp
+#include "cdsl/constdsl.hpp"   // <- chapter header; provides str_span, result<T>, detail::parse_span_impl, the parser core
+#include <cstdio>              // <- std::printf
+
+using namespace ct;   // <- the chapter's names live in namespace ct
+
+// The snippet defines parse_span and parse (chapter functions, namespace ct).
+// They are placed in namespace demo so their definitions do not clash with the
+// header's own ct::parse_span / ct::parse — same bodies, verbatim. (Inside
+// parse, the call to parse_span is qualified demo:: to avoid ADL picking up
+// the header's ct::parse_span; that is the only edit to the verbatim body.)
+namespace demo {
+
 // The "runtime-capable" entry point (constexpr: both worlds).
 constexpr result<int> parse_span(str_span s) {
     return detail::parse_span_impl(s);
@@ -302,7 +461,16 @@ constexpr result<int> parse_span(str_span s) {
 // constant expression — which is the discipline we want from a DSL.
 template<std::size_t N>
 consteval result<int> parse(const char (&s)[N]) {
-    return parse_span(str_span{s, N - 1});   // <- N-1 strips the null terminator
+    return demo::parse_span(str_span{s, N - 1});   // <- N-1 strips the null terminator
+}
+
+} // namespace demo
+
+int main() {
+    constexpr int v = demo::parse("2+3*4").value;   // <- consteval: compiler ran the parser
+    auto r = demo::parse_span(str_span{"2+3*4"});   // <- runtime-capable entry, same impl
+    std::printf("parse(\"2+3*4\")=%d  parse_span(same impl)=%d\n", v, (int)r.value);
+    // prints: parse("2+3*4")=14  parse_span(same impl)=14
 }
 ```
 
@@ -320,12 +488,36 @@ A tiny FSM is the canonical embedded-C++ interview topic; making it `consteval` 
 machine runs while you build.
 
 ```cpp
+#include "cdsl/constdsl.hpp"   // <- chapter header; provides rgb_res, rgb_t, detail::hex_val
+#include <cstdio>              // <- std::printf
+
+using namespace ct;   // <- the chapter's names live in namespace ct
+
+// The FSM fragment below is verbatim from parse_rgb (include/cdsl/constdsl.hpp).
+// It is the core of a consteval decode; rgb_res, rgb_t, and detail::hex_val are
+// chapter-defined (namespace ct). Here it is wrapped in a consteval function so
+// the fragment compiles and runs at compile time:
+template<std::size_t N>
+consteval rgb_res decode(const char (&s)[N]) {
+    std::uint32_t v[3] = {0, 0, 0};          // <- the fragment's `v` (declared here)
     for (std::size_t i = 1; i < 7; ++i) {   // <- the whole FSM runs at compile time
         int h = detail::hex_val(s[i]);
         if (h < 0) return rgb_res{false, {}, static_cast<int>(i)};
         // characters 1,2 -> R ; 3,4 -> G ; 5,6 -> B : component = (i-1)/2
         v[(i - 1) / 2] = (v[(i - 1) / 2] << 4) | static_cast<std::uint32_t>(h);
     }
+    return rgb_res{true, rgb_t{
+        static_cast<std::uint8_t>(v[0]),
+        static_cast<std::uint8_t>(v[1]),
+        static_cast<std::uint8_t>(v[2])}, -1};
+}
+
+int main() {
+    constexpr rgb_res r = decode("#FF8040");   // <- consteval: the FSM ran at compile time
+    std::printf("decode(\"#FF8040\"): ok=%d r=%d g=%d b=%d\n",
+                (int)r.ok, (int)r.v.r, (int)r.v.g, (int)r.v.b);
+    // prints: decode("#FF8040"): ok=1 r=255 g=128 b=64
+}
 ```
 
 **Check:** what does `bad_pos == 5` mean for `"#ff80"`? → *The input is too short — the
@@ -348,6 +540,14 @@ function. The `if constexpr (P == policy::newton)` inside then discards the losi
 at compile time (§4.6).
 
 ```cpp
+#include <cstdint>   // <- std::uint32_t
+#include <cstdio>    // <- std::printf
+
+// policy and isqrt are USER-DEFINED (this chapter, namespace ct). policy is
+// declared verbatim; isqrt is the snippet's fragment (the Newton branch)
+// completed with the rest of the header's body so it compiles and runs:
+enum class policy { newton, scan };   // <- chapter-defined, §4.11
+
 template<policy P>   // <- the algorithm is a TEMPLATE ARGUMENT: no runtime choice exists
 consteval std::uint32_t isqrt(std::uint32_t x) {
     if constexpr (P == policy::newton) {
@@ -358,6 +558,28 @@ consteval std::uint32_t isqrt(std::uint32_t x) {
             if (nr >= r) break;                  // converged (monotone decrease)
             r = nr;
         }
+        // --- rest of the header's Newton branch (addition) ---
+        while (r * r > x) --r;                   // land exactly on floor
+        while ((r + 1) * (r + 1) <= x) ++r;
+        return r;
+    } else {
+        // --- the scan branch (addition) ---
+        std::uint32_t lo = 0, hi = x < 46340 ? x : 46340;
+        while (lo < hi) {
+            std::uint32_t mid = lo + (hi - lo + 1) / 2;
+            if (mid * mid <= x) lo = mid;
+            else hi = mid - 1;
+        }
+        return lo;
+    }
+}
+
+int main() {
+    constexpr std::uint32_t a = isqrt<policy::newton>(10000u);
+    constexpr std::uint32_t b = isqrt<policy::scan>(10000u);
+    std::printf("newton(10000)=%u scan(10000)=%u agree=%d\n", a, b, (int)(a == b));
+    // prints: newton(10000)=100 scan(10000)=100 agree=1
+}
 ```
 
 **Check:** why can't you write `isqrt(x, policy::scan)`? → *`isqrt` is consteval — every
@@ -374,12 +596,28 @@ positions; both sqrt policies agree on the u32 edge. This is the DSL's test harn
 runs on every build, for every user of the header, at zero runtime cost.
 
 ```cpp
+#include "cdsl/constdsl.hpp"   // <- chapter header; provides parse, result<T>, str_span, parse_span
+#include <cstdio>              // <- std::printf
+
+using namespace ct;   // <- the chapter's names live in namespace ct
+
+// parse is USER-DEFINED, not standard library: this chapter's consteval parser,
+// declared verbatim in include/cdsl/constdsl.hpp as
+//   template<std::size_t N> consteval result<int> parse(const char (&s)[N]);
+// The proofs below are verbatim from the chapter's static_assert block:
 static_assert(parse("2 + 3 * 4").ok && parse("2 + 3 * 4").value == 14);
 static_assert(parse("(2+3)*4").ok && parse("(2+3)*4").value == 20);
 static_assert(parse("1 - 2 - 3").ok && parse("1 - 2 - 3").value == -4);
 static_assert(parse("-7").ok && parse("-7").value == -7);
 static_assert(parse("  42 ").ok && parse("  42 ").value == 42);
 static_assert(parse("8/2/2").ok && parse("8/2/2").value == 2);   // <- six accepts; seven more assert REJECTION
+
+int main() {
+    // The same parser also runs at runtime via parse_span (the constexpr core):
+    auto r = parse_span(str_span{"2 + 3 * 4"});
+    std::printf("parse(\"2 + 3 * 4\") = %d  (compile-time static_asserts above passed)\n", r.value);
+    // prints: parse("2 + 3 * 4") = 14  (compile-time static_asserts above passed)
+}
 ```
 
 **Check:** why is this better than a runtime unit test? → *It runs on every build, for

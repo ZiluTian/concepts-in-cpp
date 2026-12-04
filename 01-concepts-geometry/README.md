@@ -8,6 +8,10 @@
 **How to read this chapter:** each section is bite-sized — a plain-English explanation,
 a small snippet taken verbatim from the library, and a **Check:** question with the
 answer right after it. Don't scroll past a Check without answering it in your head.
+Every snippet below is a **complete program**: it compiles as shown (each fence starts
+with the compile line), the chapter's own lines are verbatim from `include/geo/geo.hpp`,
+and the includes, imports, wrappers, and `main()` added to make a fence stand alone are
+marked as such with their provenance (standard library vs. this chapter's header).
 
 ---
 
@@ -20,9 +24,25 @@ a wall of substitution failures. A **concept** is a named predicate over types: 
 *one readable sentence* saying which concept failed and why.
 
 ```cpp
+// Compile & run (from the chapter root, MSVC):
+//   cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include <concepts>    // <- standard library: std::floating_point, std::integral
+#include <iostream>    // <- standard library: std::cout
+#include <string>      // <- standard library: std::string
+
+// <- chapter-defined, §1.1 — verbatim from include/geo/geo.hpp (namespace geo):
 template<class T>
 concept scalar = std::floating_point<T> || std::integral<T>;
 //      ^ a named, reusable, printable contract
+
+int main() {
+    static_assert(scalar<double>);            // <- proven at compile time (§1.8)
+    static_assert(!scalar<std::string>);
+    std::cout << "scalar<double>: yes\nscalar<std::string>: no\n";
+    // expected output:
+    // scalar<double>: yes
+    // scalar<std::string>: no
+}
 ```
 
 Reading the definition piece by piece:
@@ -43,11 +63,30 @@ offers `.x` and `.y` convertible to `double`". That's a *requires-expression*: a
 requirements the compiler tests against the type.
 
 ```cpp
+// Compile & run (from the chapter root, MSVC):
+//   cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include "geo/geo.hpp"   // <- chapter-defined: geo::Vec2 (§1.2), geo::scalar (§1.1)
+#include <concepts>      // <- standard library: std::convertible_to
+#include <iostream>      // <- standard library: std::cout
+
+using geo::Vec2;         // <- chapter-defined, §1.2 — imported so the lines below stay verbatim
+
+// <- chapter-defined, §1.2 — verbatim from include/geo/geo.hpp (shown here at
+//    global scope; the header's own copy is geo::vec2_like):
 template<class T>
 concept vec2_like = requires(const T& v) {
     { v.x } -> std::convertible_to<double>;
     { v.y } -> std::convertible_to<double>;
 };
+
+int main() {
+    static_assert(vec2_like<Vec2<double>>);   // <- .x/.y are convertible to double
+    static_assert(vec2_like<Vec2<int>>);
+    static_assert(!vec2_like<int>);           // <- int has no .x
+    std::cout << "Vec2<double>: yes, Vec2<int>: yes, int: no\n";
+    // expected output:
+    // Vec2<double>: yes, Vec2<int>: yes, int: no
+}
 ```
 
 Decomposing the requires-expression:
@@ -69,10 +108,33 @@ whole functions (`requires` clauses). In this engine, `rotate` accepts **any** `
 not just `Vec2`, because the rotation matrix only needs two coordinates:
 
 ```cpp
+// Compile & run (from the chapter root, MSVC):
+//   cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include "geo/geo.hpp"   // <- chapter-defined: geo::Vec2 (§1.2), geo::vec2_like (§1.2)
+#include <cmath>         // <- standard library: std::cos, std::sin
+#include <numbers>       // <- standard library: std::numbers::pi
+#include <iostream>      // <- standard library: std::cout
+
+using geo::Vec2;         // <- chapter-defined, §1.2
+using geo::vec2_like;    // <- chapter-defined, §1.2
+
+// <- chapter-defined, §1.3 — from include/geo/geo.hpp (geo::rotate), simplified
+//    here: the header hoists `dx`/`dy` casts into locals before the same
+//    arithmetic. Shown at global scope (the header's own copy is geo::rotate):
 template<vec2_like V>
 constexpr Vec2<double> rotate(const V& v, double rad) {
     const double c = std::cos(rad), s = std::sin(rad);
     return { v.x * c - v.y * s, v.x * s + v.y * c };
+}
+
+int main() {
+    // :: targets the global-scope definition above; an unqualified call would be
+    // ambiguous, because ADL also finds geo::rotate for a geo::Vec2 argument.
+    const auto r = ::rotate(Vec2<double>{1.0, 0.0}, std::numbers::pi / 2);
+    std::cout << "rotate((1,0), 90deg) = (" << r.x << ", " << r.y << ")\n";
+    // expected output:
+    // rotate((1,0), 90deg) = (6.12323e-17, 1)
+    // (cos(pi/2) is 6.1e-17, not exactly 0; main.cpp's demo checks with a 1e-9 tolerance)
 }
 ```
 
@@ -86,9 +148,27 @@ must be the **same** type, because a distance between mismatched coordinate syst
 bug, not a feature:
 
 ```cpp
+// Compile & run (from the chapter root, MSVC):
+//   cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include "geo/geo.hpp"   // <- chapter-defined: geo::Vec2 (§1.2), geo::vec2_like (§1.2),
+                         //    geo::distance (§1.3 — the definition this fence declares)
+#include <iostream>      // <- standard library: std::cout
+
+using geo::Vec2;         // <- chapter-defined, §1.2
+using geo::vec2_like;    // <- chapter-defined, §1.2
+
+// <- chapter-defined, §1.3 — verbatim from include/geo/geo.hpp (a declaration:
+//    the header's definition is geo::distance, used below):
 template<vec2_like A, vec2_like B>
     requires std::same_as<A, B>          // <- the extra clause
 constexpr double distance(const A& p, const B& q);
+
+int main() {
+    const Vec2<double> a{3.0, 4.0}, b{1.0, 2.0};
+    std::cout << geo::distance(a, b) << "  (sqrt(8))\n";   // <- the header's own, defined distance
+    // expected output:
+    // 2.82843  (sqrt(8))
+}
 ```
 
 **Check:** why does `distance` need the `requires std::same_as<A, B>` clause when
@@ -104,9 +184,24 @@ asks "can a `From` become a `To`?" (used in §1.2 to accept `int` coordinates).
 you use when implicit conversion would be a lie.
 
 ```cpp
+// Compile & run (from the chapter root, MSVC):
+//   cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include "geo/geo.hpp"   // <- chapter-defined: geo::Vec2 (§1.2)
+#include <concepts>      // <- standard library: std::convertible_to, std::same_as
+#include <iostream>      // <- standard library: std::cout
+
+using geo::Vec2;         // <- chapter-defined, §1.2
+
+// <- chapter-defined, §1.4 — claims about the two workhorse concepts:
 static_assert(std::convertible_to<int, double>);   // true
 static_assert(std::same_as<Vec2<double>, Vec2<double>>);  // true
 static_assert(!std::same_as<Vec2<double>, Vec2<int>>);    // true: not the same type
+
+int main() {
+    std::cout << "all three claims hold\n";
+    // expected output:
+    // all three claims hold
+}
 ```
 
 **Check:** why is `Vec2<double>` not `same_as` `Vec2<int>` even though `int` converts to
@@ -120,6 +215,18 @@ the other is discarded and never even instantiated. This is how `quantize` can c
 `std::round` (a floating-point-only function) inside a template that also serves `int`:
 
 ```cpp
+// Compile & run (from the chapter root, MSVC):
+//   cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include "geo/geo.hpp"   // <- chapter-defined: geo::scalar (§1.1)
+#include <cmath>         // <- standard library: std::round
+#include <type_traits>   // <- standard library: std::is_integral_v
+#include <iostream>      // <- standard library: std::cout
+
+using geo::scalar;       // <- chapter-defined, §1.1
+
+// <- chapter-defined, §1.5 — from include/geo/geo.hpp (geo::quantize), simplified
+//    here: the header spells the `grid` casts as static_cast<double> explicitly.
+//    Shown at global scope (the header's own copy is geo::quantize):
 template<scalar T>
 T quantize(const T& v, T grid) {
     if constexpr (std::is_integral_v<T>) {
@@ -128,6 +235,13 @@ T quantize(const T& v, T grid) {
         return static_cast<T>(std::round(    // float path: nearest grid point
             static_cast<double>(v) / grid) * grid);
     }
+}
+
+int main() {
+    std::cout << "quantize(3.7, 1.0) = " << quantize(3.7, 1.0)
+              << ",  quantize(7, 2) = " << quantize(7, 2) << "\n";
+    // expected output:
+    // quantize(3.7, 1.0) = 4,  quantize(7, 2) = 6
 }
 ```
 
@@ -142,11 +256,32 @@ overload wins**. `std::floating_point` is stricter than our `scalar`, so a `Vec2
 picks the float overload while `Vec2<int>` falls through to the scalar one:
 
 ```cpp
+// Compile & run (from the chapter root, MSVC):
+//   cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include "geo/geo.hpp"   // <- chapter-defined: geo::Vec2 (§1.2), geo::scalar (§1.1)
+#include <string>        // <- standard library: std::string
+#include <iostream>      // <- standard library: std::cout
+
+using geo::Vec2;         // <- chapter-defined, §1.2
+using geo::scalar;       // <- chapter-defined, §1.1
+
+// <- chapter-defined, §1.6 — from include/geo/geo.hpp (geo::damping), simplified
+//    here: the header's bodies open with `(void)sizeof(T);` before returning.
+//    Shown at global scope (the header's own copies are geo::damping):
 template<scalar T>            std::string damping(const Vec2<T>&) { return "scalar-damp"; }
 template<std::floating_point T> std::string damping(const Vec2<T>&) { return "float-damp"; }
 
-damping(Vec2<double>{1,1});  // "float-damp"  <- stricter constraint wins
-damping(Vec2<int>{1,1});     // "scalar-damp" <- only one viable
+int main() {
+    // :: targets the global-scope definitions above; unqualified calls would be
+    // ambiguous (ADL also finds geo::damping for a geo::Vec2 argument).
+    ::damping(Vec2<double>{1,1});  // "float-damp"  <- stricter constraint wins
+    ::damping(Vec2<int>{1,1});     // "scalar-damp" <- only one viable
+    std::cout << ::damping(Vec2<double>{1,1}) << "\n"
+              << ::damping(Vec2<int>{1,1}) << "\n";
+    // expected output:
+    // float-damp
+    // scalar-damp
+}
 ```
 
 **Check:** add a third overload for `std::integral` — which does `Vec2<int>` pick now?
@@ -159,11 +294,31 @@ For comparison, here is the *old* way — a SFINAE twin of `dot`. It works, but 
 the compiler emits when you pass `std::string`:
 
 ```cpp
+// Compile & run (from the chapter root, MSVC):
+//   cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include "geo/geo.hpp"   // <- chapter-defined: geo::Vec2 (§1.2), geo::scalar (§1.1),
+                         //    geo::dot / geo::dot_sfinae (the definitions below declare)
+#include <type_traits>   // <- standard library: std::enable_if_t, std::is_arithmetic_v
+#include <iostream>      // <- standard library: std::cout
+
+using geo::Vec2;         // <- chapter-defined, §1.2
+using geo::scalar;       // <- chapter-defined, §1.1
+
+// <- chapter-defined, §1.7 — the two template heads from include/geo/geo.hpp
+//    (there they are definitions — geo::dot_sfinae and geo::dot — which main()
+//    below calls; `constexpr` on the return type is elided here):
 template<class T, class = std::enable_if_t<std::is_arithmetic_v<T>>>
 T dot_sfinae(const Vec2<T>& a, const Vec2<T>& b);   // the opaque way
 
 template<scalar T>
 T dot(const Vec2<T>& a, const Vec2<T>& b);          // the readable way
+
+int main() {
+    const Vec2<double> a{3.0, 4.0}, b{1.0, 2.0};
+    std::cout << geo::dot(a, b) << " = " << geo::dot_sfinae(a, b) << "\n";
+    // expected output:
+    // 11 = 11
+}
 ```
 
 Reading the SFINAE parameter list `template<class T, class = std::enable_if_t<std::is_arithmetic_v<T>>>`:
@@ -185,10 +340,28 @@ Every claim in this chapter is *proven* by the build itself. The header ends wit
 compile-time assertions — if any of them were false, the code would not compile:
 
 ```cpp
+// Compile & run (from the chapter root, MSVC):
+//   cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include "geo/geo.hpp"   // <- chapter-defined: geo::scalar (§1.1), geo::vec2_like (§1.2),
+                         //    geo::Vec2 (§1.2)
+#include <string>        // <- standard library: std::string
+#include <iostream>      // <- standard library: std::cout
+
+using geo::scalar;       // <- chapter-defined, §1.1
+using geo::vec2_like;    // <- chapter-defined, §1.2
+using geo::Vec2;         // <- chapter-defined, §1.2
+
+// <- chapter-defined, §1.8 — the header ends with compile-time assertions:
 static_assert(scalar<double>);
 static_assert(!scalar<std::string>);
 static_assert(vec2_like<Vec2<int>>);
 static_assert(!vec2_like<int>);
+
+int main() {
+    std::cout << "all four compile-time claims proven\n";
+    // expected output:
+    // all four compile-time claims proven
+}
 ```
 
 **Check:** why is this better than a runtime unit test? → *It runs on every build, for
@@ -201,10 +374,30 @@ Now the payoff. The engine's renderer never names a shape type — it is written
 one concept:
 
 ```cpp
+// Compile & run (from the chapter root, MSVC):
+//   cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include "geo/geo.hpp"   // <- chapter-defined: geo::Vec2 (§1.2), geo::Triangle (§1.9),
+                         //    geo::Square (§1.9)
+#include <span>          // <- standard library: std::span
+#include <iostream>      // <- standard library: std::cout
+
+using geo::Vec2;         // <- chapter-defined, §1.2
+
+// <- chapter-defined, §1.9 — verbatim from include/geo/geo.hpp (shown here at
+//    global scope; the header's own copy is geo::renderable):
 template<class R>
 concept renderable = requires(const R& r) {
     { r.vertices() } -> std::same_as<std::span<const Vec2<double>>>;
 };
+
+int main() {
+    static_assert(renderable<geo::Triangle>);   // <- chapter-defined, §1.9
+    static_assert(renderable<geo::Square>);
+    static_assert(!renderable<int>);
+    std::cout << "Triangle, Square renderable; int is not\n";
+    // expected output:
+    // Triangle, Square renderable; int is not
+}
 ```
 
 `Triangle`, `Square`, and the moving `Body` all satisfy it. `Scene` integrates bodies
@@ -214,6 +407,10 @@ shape next week **without touching the engine** — open/closed extension enforc
 type system instead of by inheritance:
 
 ```cpp
+// ILLUSTRATIVE EXCERPT — the `{ ... }` bodies below are elided on purpose; this
+// fence is NOT a compilable program. It shows the shape of the chapter's Body;
+// the compilable companion after it proves the same claims with the real header.
+// <- chapter-defined, §1.9 — Body from include/geo/geo.hpp:
 struct Body {
     std::vector<Vec2<double>> local;   // shape in local coords
     Vec2<double> pos{}, vel{};         // kinematics
@@ -223,6 +420,28 @@ struct Body {
     void step(double dt, double w, double h);               // integrate + bounce
 };
 static_assert(renderable<Body>);   // proven, not hoped
+```
+
+Compilable companion — the same claims, against the header's real `Body`
+(`vertices()` and `step()` are defined in `include/geo/geo.hpp`, §1.9):
+
+```cpp
+// Compile & run (from the chapter root, MSVC):
+//   cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include "geo/geo.hpp"   // <- chapter-defined: geo::Body, geo::Triangle, geo::Square,
+                         //    geo::renderable, geo::describe (§1.9)
+#include <iostream>      // <- standard library: std::cout
+
+int main() {
+    // The illustrative Body shape above is real: this is the compilable version,
+    // using the header's own Body (§1.9):
+    static_assert(geo::renderable<geo::Body>);     // <- proven, not hoped
+    static_assert(geo::renderable<geo::Triangle>);
+    static_assert(geo::renderable<geo::Square>);
+    std::cout << geo::describe(geo::Body{}) << "\n";    // <- chapter-defined, §1.9
+    // expected output:
+    // renderable(vertices=0)
+}
 ```
 
 **Check:** what would `Scene::frame()` need to change to render a new shape type?

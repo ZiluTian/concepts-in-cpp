@@ -23,12 +23,23 @@ one enum for both parse failures and business failures: in a pipeline the error 
 travels with the value, and one type is simpler than converting at every hop.
 
 ```cpp
+#include <cstdio>   // <- std::printf
+
+// err is USER-DEFINED, not standard library: this chapter's one error type for
+// the whole pipeline, declared verbatim in include/strong/strong.hpp (it lives
+// in namespace exs there; shown here at global scope so the snippet stands alone):
 enum class err {            // <- one error type for the whole pipeline
     empty,        // input was empty
     trailing,     // something after the number (also: no match at all)
     out_of_range, // overflow/underflow (from_chars' result_out_of_range)
     not_found,    // business lookup failed
 };
+
+int main() {
+    std::printf("err cases: empty=%d trailing=%d out_of_range=%d not_found=%d\n",
+                (int)err::empty, (int)err::trailing, (int)err::out_of_range, (int)err::not_found);
+    // prints: err cases: empty=0 trailing=1 out_of_range=2 not_found=3
+}
 ```
 
 **Check:** when is an exception still the right tool? → *For truly exceptional states —
@@ -47,6 +58,20 @@ specifies a free `std::unexpect` for the one-step form; this MSVC build predates
 the code uses `= std::unexpected(...)` instead.)
 
 ```cpp
+#include "strong/strong.hpp"   // <- chapter header (compile with -I include); provides err
+#include <cstdio>              // <- std::printf
+
+using namespace exs;   // <- err lives in namespace exs
+
+// check and failures are chapter-defined (tests/test05.cpp), declared verbatim
+// here so the excerpt's check(...) calls resolve:
+int failures = 0;
+void check(bool ok, const char* what) {
+    if (!ok) { ++failures; std::printf("FAIL: %s\n", what); }
+}
+
+int main() {
+    // --- the snippet (verbatim from the chapter) ---
     std::expected<std::string, err> box;              // <- default ctor: VALUE state
     check(box.has_value() && box.value().empty(), "default expected is the value state");
     box = std::unexpected(err::empty);                // <- switches to the error state
@@ -55,6 +80,9 @@ the code uses `= std::unexpected(...)` instead.)
     check(box.has_value() && box.value() == "hi", "emplace value");
     box = std::unexpected(err::not_found);
     check(!box.has_value(), "assignment switches to error state");
+    std::printf("state transitions checked; failures=%d\n", failures);
+    // prints: state transitions checked; failures=0
+}
 ```
 
 **Check:** what state is a default-constructed `expected<std::string, err>` in —
@@ -71,13 +99,23 @@ exception — not a precondition crash — but it still means you skipped the `h
 check. The demo proves the throw and the exact type to catch:
 
 ```cpp
-        std::expected<int, err> e4 = std::unexpected(err::not_found);
-        bool threw = false;
-        try {
-            (void)e4.value();                         // <- throws bad_expected_access<err>
-        } catch (const std::bad_expected_access<err>&) {
-            threw = true;
-        }
+#include "strong/strong.hpp"   // <- chapter header (compile with -I include); provides err
+#include <cstdio>              // <- std::printf
+
+using namespace exs;   // <- err lives in namespace exs
+
+int main() {
+    // --- the snippet (verbatim from the chapter) ---
+    std::expected<int, err> e4 = std::unexpected(err::not_found);
+    bool threw = false;
+    try {
+        (void)e4.value();                         // <- throws bad_expected_access<err>
+    } catch (const std::bad_expected_access<err>&) {
+        threw = true;
+    }
+    std::printf("caught bad_expected_access<err>: threw=%d\n", (int)threw);
+    // prints: caught bad_expected_access<err>: threw=1
+}
 ```
 
 **Check:** why is it `bad_expected_access<err>` and not `bad_expected_access<int>`?
@@ -95,6 +133,29 @@ trailing-junk check, and an unsigned type simply matches nothing for `"-1"` (rej
 not wraparound).
 
 ```cpp
+#include <charconv>      // <- std::from_chars
+#include <expected>      // <- std::expected, std::unexpected
+#include <string_view>   // <- std::string_view
+#include <type_traits>   // <- std::integral
+#include <cstdio>        // <- std::printf
+
+// err is USER-DEFINED (this chapter, namespace exs); declared verbatim from
+// include/strong/strong.hpp:
+enum class err {
+    empty,        // input was empty
+    trailing,     // something after the number (also: no match at all)
+    out_of_range, // overflow/underflow (from_chars' result_out_of_range)
+    not_found,    // business lookup failed
+};
+
+// parse_int is chapter-defined (include/strong/strong.hpp). The snippet below is
+// its from_chars core, verbatim; the empty-check and `Int v{}` are parse_int's
+// remaining lines, added here so the excerpt compiles as a whole:
+template<class Int>
+    requires std::integral<Int>
+std::expected<Int, err> parse_int(std::string_view sv) noexcept {
+    if (sv.empty()) return std::unexpected(err::empty);
+    Int v{};
     const auto [ptr, ec] = std::from_chars(sv.data(), sv.data() + sv.size(), v, 10);
     //      ^ structured binding: where it stopped + why
     if (ec == std::errc::result_out_of_range) return std::unexpected(err::out_of_range);
@@ -104,6 +165,14 @@ not wraparound).
     // it recognizes ONLY the minus sign, never '+' ("+7" matches nothing; even
     // '-' is accepted only for signed types). Both land in the trailing check.
     return v;
+}
+
+int main() {
+    std::printf("parse_int<int>(\"123\")=%d;  \"12x\" trailing=%d;  \"\" empty=%d\n",
+                parse_int<int>("123").value_or(-1),
+                (int)(parse_int<int>("12x").error() == err::trailing),
+                (int)(parse_int<int>("").error() == err::empty));
+    // prints: parse_int<int>("123")=123;  "12x" trailing=1;  "" empty=1
 }
 ```
 
@@ -128,6 +197,12 @@ only, greppable boundary. The header even proves the absence at compile time wit
 `static_assert(!std::convertible_to<Meters, double>)`.
 
 ```cpp
+#include <cstdio>   // <- std::printf
+
+// strong<T, Id> is USER-DEFINED, not standard library: this chapter's newtype.
+// Declared verbatim from include/strong/strong.hpp; the snippet shows the class
+// head through value(), and the closing brace completes it (the +,-,*,/,...
+// operators the header also defines are §5.6):
 template<class T, class Id>
 class strong {
     T v_;
@@ -138,6 +213,17 @@ public:
     constexpr explicit strong(T v) noexcept : v_(v) {}   // <- explicit: no implicit escape
     // The only way out: explicit, named, greppable.
     constexpr T value() const noexcept { return v_; }    // <- the only boundary out
+};
+
+struct meter_tag;   // <- a domain tag (the Meters domain; the full set is §5.6)
+using Meters = strong<double, meter_tag>;
+
+int main() {
+    Meters m{3.0};        // <- explicit ctor: the value must be spelled out
+    // Meters bad = 3.0;  // <- ILL-FORMED: no implicit double -> Meters conversion
+    std::printf("Meters{3.0}.value() = %g\n", m.value());
+    // prints: Meters{3.0}.value() = 3
+}
 ```
 
 ## 5.6 Domains: tags make unrelated types
@@ -149,6 +235,44 @@ plain `double`, because the unit cancels. Cross-domain operations simply have no
 overload; the type system says no at compile time.
 
 ```cpp
+#include <compare>   // <- std::strong_ordering (operator<=> below)
+#include <cstdio>    // <- std::printf
+
+// strong<T, Id> is USER-DEFINED (this chapter), declared verbatim from
+// include/strong/strong.hpp — the newtype the domains below are built from:
+template<class T, class Id>
+class strong {
+    T v_;
+
+public:
+    using value_type = T;
+
+    constexpr explicit strong(T v) noexcept : v_(v) {}
+
+    // The only way out: explicit, named, greppable.
+    constexpr T value() const noexcept { return v_; }
+
+    // Same-domain arithmetic (same type => same unit, by construction).
+    friend constexpr strong operator+(strong a, strong b) noexcept { a.v_ += b.v_; return a; }
+    friend constexpr strong operator-(strong a, strong b) noexcept { a.v_ -= b.v_; return a; }
+
+    // Scalar mixing: Meters * 2.5 is still Meters.
+    friend constexpr strong operator*(strong a, double s) noexcept { a.v_ *= s; return a; }
+    friend constexpr strong operator*(double s, strong a) noexcept { return a * s; }
+
+    // Same-unit ratio: the unit cancels, the result is a plain double.
+    friend constexpr double operator/(strong a, strong b) noexcept { return a.v_ / b.v_; }
+
+    // C++20 is supposed to synthesize ==/!= from a user-declared
+    // operator<=>, but MSVC 14.44 does not (verified with a standalone
+    // probe): hand-write ==, and != falls out of it via the standard
+    // rewrite rule (a user-declared == generates a candidate !=).
+    friend constexpr bool operator==(strong a, strong b) noexcept { return a.v_ == b.v_; }
+
+    constexpr auto operator<=>(const strong& o) const noexcept { return v_ <=> o.v_; }
+};
+
+// --- the snippet (verbatim from the chapter) ---
 // Concrete domains (tags are distinct types => distinct strong types):
 struct meter_tag;
 struct second_tag;
@@ -159,6 +283,16 @@ using Meters  = strong<double, meter_tag>;   // <- unrelated to Seconds and User
 using Seconds = strong<double, second_tag>;
 using UserId  = strong<int, user_id_tag>;
 using OrderId = strong<int, order_id_tag>;
+
+int main() {
+    const Meters sum = Meters{3.0} + Meters{4.0};      // same-domain + : 7 m
+    const double ratio = Meters{10.0} / Meters{4.0};   // same-unit / : unit cancels -> 2.5
+    std::printf("3m + 4m = %g m;  10m / 4m = %g (unit cancels)\n", sum.value(), ratio);
+    // prints: 3m + 4m = 7 m;  10m / 4m = 2.5 (unit cancels)
+    // Meters{1.0} + Seconds{1.0} is a COMPILE ERROR (no candidate overload) —
+    // the type system says no; that absence is the proof and cannot be written
+    // in compilable code.
+}
 ```
 
 Why every operation is written by hand, piece by part:
@@ -180,6 +314,29 @@ the specialization must live in `namespace std` — the namespace of the *primar
 template — or the compiler rejects it.
 
 ```cpp
+#include <functional>      // <- std::hash
+#include <string>          // <- std::string (map value)
+#include <unordered_map>   // <- std::unordered_map
+#include <cstdio>          // <- std::printf
+
+namespace exs {
+// strong<T, Id> and the UserId domain are chapter-defined
+// (include/strong/strong.hpp); minimal form here — the explicit ctor and
+// value() (which the specialization below calls), plus the same-domain ==
+// that an unordered_map key needs:
+template<class T, class Id>
+class strong {
+    T v_;
+public:
+    constexpr explicit strong(T v) noexcept : v_(v) {}
+    constexpr T value() const noexcept { return v_; }
+    friend constexpr bool operator==(strong a, strong b) noexcept { return a.v_ == b.v_; }
+};
+struct user_id_tag;
+using UserId = strong<int, user_id_tag>;
+} // namespace exs
+
+// --- the snippet (verbatim from the chapter) ---
 namespace std {                                   // <- must be std: it specializes std::hash
 template<>
 struct hash<exs::UserId> {
@@ -187,6 +344,16 @@ struct hash<exs::UserId> {
         return std::hash<int>{}(u.value());       // <- through the explicit boundary
     }
 };
+} // namespace std
+
+int main() {
+    std::unordered_map<exs::UserId, std::string> people;
+    people[exs::UserId{7}]  = "alice";
+    people[exs::UserId{11}] = "bob";
+    std::printf("map size=%zu;  map[UserId{7}]=%s (hash makes UserId a valid key)\n",
+                people.size(), people[exs::UserId{7}].c_str());
+    // prints: map size=2;  map[UserId{7}]=alice (hash makes UserId a valid key)
+}
 ```
 
 Reading the specialization piece by part:
@@ -214,6 +381,22 @@ a hand-rolled expected:
   with another expected of the same shape.
 
 ```cpp
+#include <expected>     // <- std::expected, std::unexpected
+#include <functional>   // <- std::invoke, std::invoke_result_t
+#include <utility>      // <- std::move
+#include <type_traits>  // <- std::is_same_v
+#include <cstdio>       // <- std::printf
+
+// err is chapter-defined (include/strong/strong.hpp): one error type for the
+// whole pipeline. Declared verbatim:
+enum class err {
+    empty,        // input was empty
+    trailing,     // something after the number (also: no match at all)
+    out_of_range, // overflow/underflow (from_chars' result_out_of_range)
+    not_found,    // business lookup failed
+};
+
+// --- the snippet (verbatim from the chapter) ---
 template<class T, class E, class F>
 std::invoke_result_t<F, T> and_then(std::expected<T, E> e, F f) {
     using R = std::invoke_result_t<F, T>;
@@ -221,6 +404,16 @@ std::invoke_result_t<F, T> and_then(std::expected<T, E> e, F f) {
                   "and_then requires the continuation to return an expected");
     if (!e.has_value()) return std::unexpected(e.error());   // <- error short-circuits
     return std::invoke(std::move(f), std::move(e).value());
+}
+
+int main() {
+    std::expected<int, err> ok{21};
+    auto doubled = and_then(ok, [](int v) -> std::expected<int, err> { return v * 2; });
+    std::expected<int, err> bad = std::unexpected(err::trailing);
+    auto skipped = and_then(bad, [](int v) -> std::expected<int, err> { return v * 2; });
+    std::printf("and_then(ok)=%d;  and_then(bad) short-circuited (has_value=%d)\n",
+                doubled.value(), (int)skipped.has_value());
+    // prints: and_then(ok)=42;  and_then(bad) short-circuited (has_value=0)
 }
 ```
 
@@ -246,11 +439,33 @@ continuation entirely. `or_else` can then attach a default without a second if-b
 `err::trailing`, `run("")` yields `err::empty`.
 
 ```cpp
-        auto run = [&](std::string_view raw) {
-            return and_then(                              // <- flat chain, no nesting
-                map(parse_int<int>(raw), [](int v) { return v * 10; }),
-                id_to_user);
-        };
+#include "strong/strong.hpp"   // <- chapter header (compile with -I include); provides parse_int, map, and_then, err, UserId
+#include <string_view>         // <- std::string_view
+#include <cstdio>              // <- std::printf
+
+using namespace exs;   // <- the chapter's names live in namespace exs
+
+int main() {
+    // id_to_user is the demo's business rule (only ids divisible by 3 exist),
+    // verbatim from main.cpp (S4):
+    auto id_to_user = [](int v) -> std::expected<UserId, err> {
+        if (v % 3 != 0) return std::unexpected(err::not_found);
+        return UserId{v};
+    };
+
+    // --- the snippet (verbatim from the chapter) ---
+    auto run = [&](std::string_view raw) {
+        return and_then(                              // <- flat chain, no nesting
+            map(parse_int<int>(raw), [](int v) { return v * 10; }),
+            id_to_user);
+    };
+
+    auto ok  = run("3");   // 3*10=30, 30%3==0 -> UserId{30}
+    auto bad = run("4");   // 4*10=40, 40%3!=0 -> err::not_found
+    std::printf("run(\"3\") -> UserId{%d};  run(\"4\") is error not_found=%d\n",
+                ok.value().value(), (int)(bad.error() == err::not_found));
+    // prints: run("3") -> UserId{30};  run("4") is error not_found=1
+}
 ```
 
 Reading the chain piece by part:
@@ -274,17 +489,35 @@ is itself the answer → `optional`; failure the caller must explain → `expect
 success shapes → `variant`.
 
 ```cpp
-        std::expected<double, err> d{std::in_place, 2.5};  // <- unambiguous value state
-        DEMO_CHECK(*d == 2.5);                       // operator*
-        DEMO_CHECK(d.value() == 2.5);
-        std::cout << "S6: operator*: *d == " << *d << " (optional has no error to name)\n";
+#include "strong/strong.hpp"   // <- chapter header (compile with -I include); provides err
+#include <cstdio>              // <- std::fprintf (check_failed)
+#include <cstdlib>             // <- std::exit (check_failed)
+#include <iostream>            // <- std::cout
 
-        // expected<void, E>: there is no value to hold, so the default
-        // constructor IS the value state ("success") — `return {};` works.
-        std::expected<void, err> done;
-        DEMO_CHECK(done.has_value());
-        done = std::unexpected(err::not_found);
-        DEMO_CHECK(!done.has_value());
+// check_failed and DEMO_CHECK are chapter-defined (main.cpp), declared verbatim:
+[[noreturn]] void check_failed(const char* c) {
+    std::fprintf(stderr, "DEMO CHECK FAILED: %s\n", c);
+    std::exit(1);
+}
+#define DEMO_CHECK(cond) do { if (!(cond)) check_failed(#cond); } while (0)
+
+using namespace exs;   // <- err lives in namespace exs
+
+int main() {
+    // --- the snippet (verbatim from the chapter) ---
+    std::expected<double, err> d{std::in_place, 2.5};  // <- unambiguous value state
+    DEMO_CHECK(*d == 2.5);                       // operator*
+    DEMO_CHECK(d.value() == 2.5);
+    std::cout << "S6: operator*: *d == " << *d << " (optional has no error to name)\n";
+
+    // expected<void, E>: there is no value to hold, so the default
+    // constructor IS the value state ("success") — `return {};` works.
+    std::expected<void, err> done;
+    DEMO_CHECK(done.has_value());
+    done = std::unexpected(err::not_found);
+    DEMO_CHECK(!done.has_value());
+    // expected output: the S6 line above; every DEMO_CHECK passes silently.
+}
 ```
 
 Two spellings in that snippet, piece by part:

@@ -10,6 +10,9 @@
 **How to read this chapter:** each section is bite-sized — a plain-English explanation,
 a small snippet taken verbatim from the library, and a **Check:** question with the
 answer right after it. Don't scroll past a Check without answering it in your head.
+Every ```cpp fence below is a complete program that compiles and runs standalone: the
+chapter's own lines appear verbatim inside it, and `// <-` comments give every other
+name's provenance (standard library header, or this chapter's header with its section).
 
 ---
 
@@ -23,6 +26,11 @@ contiguous buffer) and `std::array<bool, ROWS> valid_` (which rows have ever bee
 set). Every front door below is a view onto those two arrays.
 
 ```cpp
+// Complete program — everything from the schema on is verbatim from
+// include/tinydb/tinydb.hpp (namespace tdb): the chapter's own header.
+#include <cstddef>   // <- standard library: std::size_t
+#include <print>     // <- standard library: std::print
+
 inline constexpr std::size_t ROWS = 16;   // <- the "schema": fixed at compile time
 inline constexpr std::size_t COLS = 4;
 
@@ -31,6 +39,10 @@ enum class err {
     not_found,     // row not set
     parse_error,   // malformed record
 };
+
+int main() {
+    std::print("ROWS = {}, COLS = {}\n", ROWS, COLS);   // prints: ROWS = 16, COLS = 4
+}
 ```
 
 Reading the schema declaration, keyword by keyword:
@@ -60,6 +72,20 @@ are `ROWS` apart, so a row gets a tiny hand-rolled accessor instead. This is the
 in bulk, rows are rendered one at a time.
 
 ```cpp
+// Complete program — row_view and row() are verbatim from
+// include/tinydb/tinydb.hpp (namespace tdb, §7.2); ROWS/COLS/buf_ are
+// verbatim from §7.1. The class shell is scaffolding.
+// Compile with: cl /std:c++latest /W4 /EHsc /I <this-folder>/include <this-file>.cpp
+#include <array>      // <- standard library: std::array
+#include <cstddef>    // <- standard library: std::size_t
+#include <print>      // <- standard library: std::print
+
+inline constexpr std::size_t ROWS = 16;   // <- chapter-defined, §7.1 (verbatim)
+inline constexpr std::size_t COLS = 4;    // <- chapter-defined, §7.1 (verbatim)
+
+class table {   // <- chapter-defined, §7.1 — skeleton: buf_ public here, private in the real header
+    std::array<int, ROWS * COLS> buf_{};   // <- chapter-defined member, §7.1 (verbatim)
+public:
 struct row_view {
     const int* data;                  // the column-major buffer
     std::size_t r;
@@ -68,6 +94,13 @@ struct row_view {
     std::size_t size() const { return COLS; }
 };
 row_view row(std::size_t r) const { return row_view{buf_.data(), r}; }
+};   // <- close the skeleton
+
+int main() {
+    table t;
+    const auto rv = t.row(2);   // <- a view over row 2 (buf_ starts zeroed)
+    std::print("rv.size() = {}\n", rv.size());   // prints: rv.size() = 4
+}
 ```
 
 The accessor, read part by part:
@@ -98,6 +131,23 @@ mdspan stores the data pointer itself, and the element is "what one index addres
 writable views over `buf_` on the fly — zero copies, zero storage.
 
 ```cpp
+// Complete program — the aliases and cview()/mview() are verbatim from
+// include/tinydb/tinydb.hpp (namespace tdb, §7.3); ROWS/COLS/buf_ are
+// verbatim from §7.1. The class shell is scaffolding — everything is public
+// here so the demo can exercise it (private members in the real header).
+// Compile with: cl /std:c++latest /W4 /EHsc /I <this-folder>/include <this-file>.cpp
+#include <array>      // <- standard library: std::array
+#include <cstddef>    // <- standard library: std::size_t
+#include <mdspan>     // <- standard library: std::mdspan, std::extents, std::layout_left
+#include <print>      // <- standard library: std::print
+
+inline constexpr std::size_t ROWS = 16;   // <- chapter-defined, §7.1 (verbatim)
+inline constexpr std::size_t COLS = 4;    // <- chapter-defined, §7.1 (verbatim)
+
+class table {   // <- chapter-defined, §7.1 — skeleton
+public:
+    std::array<int, ROWS * COLS> buf_{};   // <- chapter-defined member, §7.1 (verbatim)
+
 using extents_t  = std::extents<std::size_t, ROWS, COLS>;   // <- the shape, as a type
 // NOTE: the element type is `int` (NOT `int*`) — mdspan stores the data
 // pointer itself; element = "what one index addresses".
@@ -106,6 +156,13 @@ using md_mut_t   = std::mdspan<int,       extents_t, std::layout_left>;
 
 md_const_t cview() const { return md_const_t{buf_.data(), extents_t{}}; }
 md_mut_t   mview()       { return md_mut_t{buf_.data(), extents_t{}}; }
+};   // <- close the skeleton
+
+int main() {
+    table t;
+    t.buf_[0] = 42;   // <- cell (r=0, c=0): column-major offset 0
+    std::print("cview()[{{0,0}}] = {}\n", t.cview()[std::array<std::size_t, 2>{0, 0}]);   // prints: cview()[{0,0}] = 42
+}
 ```
 
 Reading the aliases, template argument by template argument:
@@ -129,9 +186,22 @@ so the header isolates the pre-C++26 spelling in one helper: `at(r, c)` hands ba
 `std::array<std::size_t, 2>{r, c}`, and every 2D access in the file goes through it.
 
 ```cpp
+// Complete program — at() is verbatim from include/tinydb/tinydb.hpp
+// (namespace tdb, §7.3): a static member of the chapter's table class.
+#include <array>      // <- standard library: std::array
+#include <cstddef>    // <- standard library: std::size_t
+#include <print>      // <- standard library: std::print
+
+struct table {   // <- chapter-defined, §7.1 — skeleton: only what at() needs
 // The 2D index spelling that works before C++26.
 static constexpr std::array<std::size_t, 2> at(std::size_t r, std::size_t c) {
     return {r, c};
+}
+};   // <- close the skeleton
+
+int main() {
+    const auto idx = table::at(3, 1);
+    std::print("at(3, 1) = [{}, {}]\n", idx[0], idx[1]);   // prints: at(3, 1) = [3, 1]
 }
 ```
 
@@ -152,11 +222,55 @@ It is also unignorable: per `main.cpp`'s comment, MSVC marks `expected`
 result — hence its `set_expect_ok` helper.
 
 ```cpp
+// Complete program — set() is verbatim from include/tinydb/tinydb.hpp
+// (namespace tdb, §7.4). Everything it touches — ROWS/COLS/err (§7.1),
+// buf_/valid_ (§7.1), the mdspan aliases + cview/mview/at (§7.3) — is
+// verbatim from the same header; the class shell is scaffolding.
+// Compile with: cl /std:c++latest /W4 /EHsc /I <this-folder>/include <this-file>.cpp
+#include <array>       // <- standard library: std::array
+#include <cstddef>     // <- standard library: std::size_t
+#include <expected>    // <- standard library: std::expected, std::unexpected
+#include <mdspan>      // <- standard library: std::mdspan, std::extents, std::layout_left
+#include <print>       // <- standard library: std::print
+
+inline constexpr std::size_t ROWS = 16;   // <- chapter-defined, §7.1 (verbatim)
+inline constexpr std::size_t COLS = 4;    // <- chapter-defined, §7.1 (verbatim)
+
+enum class err {
+    out_of_range,  // row/col index past the table
+    not_found,     // row not set
+    parse_error,   // malformed record
+};                                      // <- chapter-defined, §7.1 (verbatim)
+
+class table {   // <- chapter-defined, §7.1 — skeleton: only what set() touches
+    std::array<int, ROWS * COLS> buf_{};   // <- chapter-defined member, §7.1 (verbatim)
+    std::array<bool, ROWS> valid_{};       // <- chapter-defined member, §7.1 (verbatim)
+
+    using extents_t  = std::extents<std::size_t, ROWS, COLS>;
+    using md_const_t = std::mdspan<const int, extents_t, std::layout_left>;
+    using md_mut_t   = std::mdspan<int,       extents_t, std::layout_left>;
+
+    md_const_t cview() const { return md_const_t{buf_.data(), extents_t{}}; }
+    md_mut_t   mview()       { return md_mut_t{buf_.data(), extents_t{}}; }
+
+    static constexpr std::array<std::size_t, 2> at(std::size_t r, std::size_t c) {
+        return {r, c};
+    }
+
+public:
 std::expected<void, err> set(std::size_t r, std::size_t c, int v) {
     if (r >= ROWS || c >= COLS) return std::unexpected(err::out_of_range);
     mview()[at(r, c)] = v;         // <- the mdspan write from §7.3
     valid_[r] = true;
     return {};                        // void T: default == VALUE state
+}
+};   // <- close the skeleton
+
+int main() {
+    table t;
+    std::print("set(2, 1, 42) ok = {}\n", t.set(2, 1, 42).has_value());   // prints: true
+    std::print("set(ROWS, 0, 1) flagged out_of_range = {}\n",
+               !t.set(ROWS, 0, 1).has_value());                           // prints: true
 }
 ```
 
@@ -183,6 +297,27 @@ corruption, and both are `parse_error`. Junk fields and trailing text fail the s
 way; nothing throws, nothing allocates.
 
 ```cpp
+// Complete program — the excerpt is the from_chars core of parse_row from
+// include/tinydb/tinydb.hpp (namespace tdb, §7.5), verbatim; the function
+// shell, the two locals, and the trailing return are scaffolding so the
+// fence compiles standalone (the real parse_row loops over the fields).
+#include <charconv>     // <- standard library: std::from_chars, std::errc
+#include <cstddef>      // <- standard library: std::size_t
+#include <expected>     // <- standard library: std::expected, std::unexpected
+#include <print>        // <- standard library: std::print
+#include <string_view>  // <- standard library: std::string_view
+
+inline constexpr std::size_t COLS = 4;    // <- chapter-defined, §7.1 (verbatim)
+
+enum class err {
+    out_of_range,  // row/col index past the table
+    not_found,     // row not set
+    parse_error,   // malformed record
+};                                      // <- chapter-defined, §7.1 (verbatim)
+
+std::expected<void, err> parse_row_core(std::string_view record) {
+    std::size_t col = 0;   // <- scaffolding: field counter (the real parse_row declares it before its loop)
+    int v = 0;             // <- scaffolding: the field being parsed (declared inside the real loop)
 const auto [ptr, ec] = std::from_chars(record.data(),
                                        record.data() + record.size(), v, 10);
 if (ec != std::errc{} || ptr == record.data())   // no progress / overflow
@@ -190,6 +325,13 @@ if (ec != std::errc{} || ptr == record.data())   // no progress / overflow
 record = std::string_view(ptr,
     static_cast<std::size_t>(record.data() + record.size() - ptr));
 if (col == COLS) return std::unexpected(err::parse_error);  // too many
+    return {};   // <- scaffolding: the real parse_row keeps looping; this ends the excerpt in success
+}
+
+int main() {
+    std::print("junk record  -> parse_error: {}\n", !parse_row_core("x").has_value());   // prints: true
+    std::print("clean record -> success:     {}\n",  parse_row_core("10").has_value());   // prints: true
+}
 ```
 
 Two names on that first line deserve a pass:
@@ -219,11 +361,33 @@ toolchain note, straight from `main.cpp`: `std::ranges::reduce` is not in this M
 yet, so the demo hand-rolls its sum.
 
 ```cpp
+// Complete program — column() is verbatim from include/tinydb/tinydb.hpp
+// (namespace tdb, §7.6); ROWS/COLS/buf_ are verbatim from §7.1. The class
+// shell is scaffolding (buf_ public here, private in the real header).
+// Compile with: cl /std:c++latest /W4 /EHsc /I <this-folder>/include <this-file>.cpp
+#include <array>      // <- standard library: std::array
+#include <cstddef>    // <- standard library: std::size_t
+#include <print>      // <- standard library: std::print
+#include <span>       // <- standard library: std::span
+
+inline constexpr std::size_t ROWS = 16;   // <- chapter-defined, §7.1 (verbatim)
+inline constexpr std::size_t COLS = 4;    // <- chapter-defined, §7.1 (verbatim)
+
+class table {   // <- chapter-defined, §7.1 — skeleton
+public:
+    std::array<int, ROWS * COLS> buf_{};   // <- chapter-defined member, §7.1 (verbatim)
+
 // ============================================================================
 // ranges front door: one CONTIGUOUS span per column (column-major!)
 // ============================================================================
 std::span<const int, ROWS> column(std::size_t c) const {
     return std::span<const int, ROWS>(buf_.data() + c * ROWS, ROWS);
+}
+};   // <- close the skeleton
+
+int main() {
+    table t;
+    std::print("column(0).size() = {}\n", t.column(0).size());   // prints: column(0).size() = 16
 }
 ```
 
@@ -245,10 +409,51 @@ lifetime rule from the header: the coroutine frame captures `this` — consume t
 generator while the table is alive.
 
 ```cpp
+// Complete program — rows() is verbatim from include/tinydb/tinydb.hpp
+// (namespace tdb, §7.7); row_view/row are verbatim from §7.2; ROWS/COLS/
+// valid_/buf_ are verbatim from §7.1. The class shell is scaffolding
+// (valid_/buf_ public here so the demo can mark rows valid; private in the
+// real header, where set() does it).
+// Compile with: cl /std:c++latest /W4 /EHsc /I <this-folder>/include <this-file>.cpp
+#include <array>      // <- standard library: std::array
+#include <cstddef>    // <- standard library: std::size_t
+#include <generator>  // <- standard library: std::generator
+#include <print>      // <- standard library: std::print
+
+inline constexpr std::size_t ROWS = 16;   // <- chapter-defined, §7.1 (verbatim)
+inline constexpr std::size_t COLS = 4;    // <- chapter-defined, §7.1 (verbatim)
+
+class table {   // <- chapter-defined, §7.1 — skeleton
+public:
+    std::array<int, ROWS * COLS> buf_{};   // <- chapter-defined member, §7.1 (verbatim)
+    std::array<bool, ROWS> valid_{};       // <- chapter-defined member, §7.1 (verbatim)
+
+    struct row_view {
+        const int* data;                  // the column-major buffer
+        std::size_t r;
+
+        int operator[](std::size_t c) const { return data[c * ROWS + r]; }
+        std::size_t size() const { return COLS; }
+    };
+    row_view row(std::size_t r) const { return row_view{buf_.data(), r}; }
+
 std::generator<row_view> rows() const {
     for (std::size_t r = 0; r < ROWS; ++r)
         if (valid_[r])
             co_yield row(r);   // <- suspend here; the next ++it resumes the body
+}
+};   // <- close the skeleton
+
+int main() {
+    table t;
+    t.valid_[2] = true;   // <- mark rows valid (skeleton: public; the real header does this in set())
+    t.valid_[9] = true;
+    std::size_t seen = 0;
+    for (auto rv : t.rows()) {
+        std::print("row {} -> size {}\n", rv.r, rv.size());
+        ++seen;
+    }
+    std::print("rows streamed = {}\n", seen);
 }
 ```
 
@@ -267,11 +472,36 @@ come out as text. That is chapter 02's "views, not copies" principle applied to 
 2D structure.
 
 ```cpp
-for (auto rv : t.rows()) {                                  // <- the generator, §7.7
-    out += std::format("{:<4}", std::to_string(rv.r));
-    for (std::size_t c = 0; c < COLS; ++c)
-        out += std::format("{:>8}", std::to_string(rv[c]));  // <- strided row access, §7.2
-    out += '\n';
+// Complete program — the loop is verbatim from format_table in
+// include/tinydb/tinydb.hpp (namespace tdb, §7.8); the wrapper function is
+// scaffolding (format_table's own shell). table/rows()/row_view/COLS all
+// come from the chapter header below.
+// Compile with: cl /std:c++latest /W4 /EHsc /I <this-folder>/include <this-file>.cpp
+#include <tinydb/tinydb.hpp>   // <- chapter-defined header: table (§7.1), rows() (§7.7), row_view (§7.2), COLS (§7.1)
+#include <format>              // <- standard library: std::format
+#include <print>               // <- standard library: std::print
+#include <string>              // <- standard library: std::string
+
+using namespace tdb;           // <- chapter namespace
+
+std::string render_rows(const table& t) {   // <- scaffolding: format_table's shell
+    std::string out;
+    for (auto rv : t.rows()) {                                  // <- the generator, §7.7
+        out += std::format("{:<4}", std::to_string(rv.r));
+        for (std::size_t c = 0; c < COLS; ++c)
+            out += std::format("{:>8}", std::to_string(rv[c]));  // <- strided row access, §7.2
+        out += '\n';
+    }
+    return out;   // <- scaffolding: format_table returns the accumulated text
+}
+
+int main() {
+    table t;
+    if (!t.set(0, 0, 1).has_value()) return 1;   // <- set() from §7.4; expected is [[nodiscard]]: consume it
+    if (!t.set(0, 1, 2).has_value()) return 1;
+    std::print("{}", render_rows(t));
+    // prints one line: 0          1       2       0       0
+    // (row r=0 left-aligned in 4, cells 1, 2, 0, 0 right-aligned in 8)
 }
 ```
 
@@ -317,6 +547,28 @@ The snippet's `N` needs an introduction first:
    `buf_[t & (N - 1)] = o;`.
 
 ```cpp
+// Complete program — try_push() is verbatim from include/tinydb/tinydb.hpp
+// (namespace tdb, §7.9). op and the op_queue members are verbatim from the
+// same section; the class shell is scaffolding.
+#include <array>      // <- standard library: std::array
+#include <atomic>     // <- standard library: std::atomic
+#include <cstddef>    // <- standard library: std::size_t
+#include <optional>   // <- standard library: std::optional
+#include <print>      // <- standard library: std::print
+
+struct op {   // <- chapter-defined, §7.9 (verbatim)
+    std::size_t r = 0, c = 0;
+    int v = 0;
+};
+
+template<std::size_t N>
+class op_queue {   // <- chapter-defined, §7.9 — skeleton: only what try_push() touches
+    static_assert(N >= 2 && (N & (N - 1)) == 0, "power of two");
+    std::array<std::optional<op>, N> buf_;
+    std::atomic<std::size_t> head_{0};
+    std::atomic<std::size_t> tail_{0};
+
+public:
 bool try_push(op o) noexcept {
     const std::size_t h = head_.load(std::memory_order_acquire);  // <- the consumer's index
     const std::size_t t = tail_.load(std::memory_order_relaxed);  // <- your own: relaxed suffices
@@ -324,6 +576,12 @@ bool try_push(op o) noexcept {
     buf_[t & (N - 1)] = o;
     tail_.store(t + 1, std::memory_order_release);                // <- publish
     return true;
+}
+};   // <- close the skeleton
+
+int main() {
+    op_queue<4> ring;   // <- N = 4: the power-of-two capacity the static_assert demands
+    std::print("try_push into an empty ring = {}\n", ring.try_push(op{1, 2, 3}));   // prints: true
 }
 ```
 
@@ -338,18 +596,44 @@ in three steps:
    full — never by exception.
 
 ```cpp
-std::jthread writer = std::jthread([&] {
-    op o;
-    for (;;) {
-        if (q.try_pop(o)) {
-            if (!store.set(o.r, o.c, o.v).has_value()) ++bad_sets;
-        } else if (all_pushed.load(std::memory_order_acquire)) {
-            break;                          // queue drained, all in
-        } else {
-            std::this_thread::yield();
+// Complete program — the worker loop is verbatim from demo07's main.cpp
+// (scenario S6); table, op, op_queue and set() come from the chapter header
+// include/tinydb/tinydb.hpp (namespace tdb). Compile with:
+//   cl /std:c++latest /W4 /EHsc /I <this-folder>/include <this-file>.cpp
+#include <tinydb/tinydb.hpp>   // <- chapter-defined header: table (§7.1), op/op_queue (§7.9), set (§7.4)
+#include <atomic>              // <- standard library: std::atomic
+#include <print>               // <- standard library: std::print
+#include <thread>              // <- standard library: std::jthread, std::this_thread::yield
+
+using namespace tdb;           // <- chapter namespace
+
+int main() {
+    table store;                          // <- the table being imported into (main.cpp S6)
+    op_queue<128> q;                      // <- chapter-defined, §7.9: ring capacity N = 128
+    std::atomic<bool> all_pushed{false};  // <- main.cpp S6: "producer done" flag
+    int bad_sets = 0;                     // <- main.cpp S6: count of failed set() calls
+
+    std::jthread writer = std::jthread([&] {
+        op o;
+        for (;;) {
+            if (q.try_pop(o)) {
+                if (!store.set(o.r, o.c, o.v).has_value()) ++bad_sets;
+            } else if (all_pushed.load(std::memory_order_acquire)) {
+                break;                          // queue drained, all in
+            } else {
+                std::this_thread::yield();
+            }
         }
-    }
-});
+    });
+
+    for (std::size_t r = 0; r < ROWS; ++r)     // <- push every cell once (the demo pushes 1000 ops)
+        for (std::size_t c = 0; c < COLS; ++c)
+            while (!q.try_push(op{r, c, static_cast<int>(r * COLS + c)}))
+                std::this_thread::yield();
+    all_pushed.store(true, std::memory_order_release);
+    writer.join();
+    std::print("bad_sets = {}\n", bad_sets);   // prints: bad_sets = 0
+}
 ```
 
 The jthread line packs two pieces of syntax:

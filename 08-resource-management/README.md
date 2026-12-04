@@ -9,6 +9,10 @@
 **How to read this chapter:** each section is bite-sized — a plain-English explanation,
 a small snippet taken verbatim from the code, and a **Check:** question with the answer
 right after it. Don't scroll past a Check without answering it in your head.
+Every ```cpp fence below is a complete program that compiles and runs standalone: the
+chapter's own lines appear verbatim inside it, and `// <-` comments give every other
+name's provenance (standard library header, this chapter's header with its section, or
+demo08's main.cpp).
 
 ---
 
@@ -22,6 +26,16 @@ the release can't be forgotten. `heap_buffer` is the pattern hand-rolled over
 `new[]`/`delete[]` so you can see the mechanism:
 
 ```cpp
+// Complete program — everything shown is verbatim from
+// include/raii/raii.hpp (namespace rm, §8.1); the members after the ctor
+// (~heap_buffer, release, live_block_count) complete the class and are
+// verbatim from the same header — they are the "other half" §8.1 promises.
+#include <atomic>     // <- standard library: std::atomic
+#include <cstddef>    // <- standard library: std::size_t
+#include <print>      // <- standard library: std::print
+
+namespace rm {        // <- chapter namespace (§8.1)
+
 template<class T>
 class heap_buffer {
     T* p_ = nullptr;
@@ -30,6 +44,30 @@ class heap_buffer {
 
 public:
     explicit heap_buffer(std::size_t n) : p_(new T[n]()), n_(n) { ++live_blocks; } // <- acquire in the ctor
+
+    ~heap_buffer() { release(); }                                          // <- raii.hpp: the other half
+    T& operator[](std::size_t i) { return p_[i]; }                         // <- raii.hpp (verbatim)
+    static long live_block_count() noexcept { return live_blocks.load(); } // <- raii.hpp (verbatim)
+
+private:
+    void release() noexcept {                                              // <- raii.hpp §8.3 (verbatim)
+        if (p_) { delete[] p_; --live_blocks; }
+        p_ = nullptr;
+        n_ = 0;
+    }
+};
+
+} // namespace rm
+
+int main() {
+    {
+        rm::heap_buffer<int> a(4);                    // ctor: new[4] + counter up
+        std::print("inside scope: live_blocks = {}\n",
+                   rm::heap_buffer<int>::live_block_count());   // prints: inside scope: live_blocks = 1
+    }                                                 // dtor ran on scope exit: delete[] + counter down
+    std::print("after scope:  live_blocks = {}\n",
+               rm::heap_buffer<int>::live_block_count());       // prints: after scope:  live_blocks = 0
+}
 ```
 
 The skeleton, line by line:
@@ -71,12 +109,55 @@ the same block — a double-free, exactly like a double-close of a file handle. 
 copy pair is **deleted**, and ownership can only be *transferred* with `std::move`:
 
 ```cpp
+// Complete program — the copy/move block is verbatim from
+// include/raii/raii.hpp (namespace rm, §8.2); p_/n_/live_blocks and the ctor
+// are verbatim from §8.1. The class shell around them is scaffolding.
+#include <atomic>     // <- standard library: std::atomic
+#include <cstddef>    // <- standard library: std::size_t
+#include <print>      // <- standard library: std::print
+#include <utility>    // <- standard library: std::move
+
+namespace rm {        // <- chapter namespace
+
+template<class T>
+class heap_buffer {   // <- chapter-defined, §8.1 — skeleton: §8.1 members + the §8.2 block
+    T* p_ = nullptr;
+    std::size_t n_ = 0;
+    static inline std::atomic<long> live_blocks{0};
+
+public:
+    explicit heap_buffer(std::size_t n) : p_(new T[n]()), n_(n) { ++live_blocks; } // <- §8.1 (verbatim)
+
 heap_buffer(const heap_buffer&) = delete;              // <- no copying: one owner only
 heap_buffer& operator=(const heap_buffer&) = delete;
 
 heap_buffer(heap_buffer&& o) noexcept : p_(o.p_), n_(o.n_) {
     o.p_ = nullptr;                                    // <- source parked empty, safe to destroy
     o.n_ = 0;
+}
+
+    ~heap_buffer() { release(); }                      // <- raii.hpp (verbatim)
+    T* data() noexcept { return p_; }                  // <- raii.hpp (verbatim)
+    std::size_t size() const noexcept { return n_; }   // <- raii.hpp (verbatim)
+    static long live_block_count() noexcept { return live_blocks.load(); } // <- raii.hpp (verbatim)
+
+private:
+    void release() noexcept {                          // <- raii.hpp §8.3 (verbatim)
+        if (p_) { delete[] p_; --live_blocks; }
+        p_ = nullptr;
+        n_ = 0;
+    }
+};
+
+} // namespace rm
+
+int main() {
+    rm::heap_buffer<int> a(4);
+    rm::heap_buffer<int> b(std::move(a));       // ownership transferred: a's block moves to b
+    std::print("a.data() == nullptr: {}\n", a.data() == nullptr);   // prints: a.data() == nullptr: true
+    std::print("b.size(): {}\n", b.size());                       // prints: b.size(): 4
+    std::print("live_blocks (move allocated nothing): {}\n",       // prints: live_blocks (move allocated nothing): 1
+               rm::heap_buffer<int>::live_block_count());
 }
 ```
 
@@ -114,10 +195,51 @@ of the type goes up in the ctor and down in the release path. "No leak" then bec
 fact you can check — `live_block_count() == 0` after the scope ends:
 
 ```cpp
-void release() noexcept {
+// Complete program — release() is verbatim from include/raii/raii.hpp
+// (namespace rm, §8.3); p_/n_/live_blocks and the ctor are verbatim from
+// §8.1. The class shell is scaffolding — and release() is PUBLIC here so the
+// demo can call it explicitly (private in the real header, where only the
+// destructor and move-assign call it).
+#include <atomic>     // <- standard library: std::atomic
+#include <cstddef>    // <- standard library: std::size_t
+#include <print>      // <- standard library: std::print
+
+namespace rm {        // <- chapter namespace
+
+template<class T>
+class heap_buffer {
+    T* p_ = nullptr;
+    std::size_t n_ = 0;
+    static inline std::atomic<long> live_blocks{0};
+
+public:
+    explicit heap_buffer(std::size_t n) : p_(new T[n]()), n_(n) { ++live_blocks; } // <- §8.1 (verbatim)
+
+void release() noexcept {                              // <- public in this skeleton; private in raii.hpp
     if (p_) { delete[] p_; --live_blocks; }   // <- only decrement if we still own it
     p_ = nullptr;
     n_ = 0;
+}
+
+    ~heap_buffer() { release(); }                      // <- raii.hpp (verbatim)
+    static long live_block_count() noexcept { return live_blocks.load(); } // <- raii.hpp (verbatim)
+};
+
+} // namespace rm
+
+int main() {
+    std::print("fresh:            live_blocks = {}\n",
+               rm::heap_buffer<int>::live_block_count());        // prints: fresh:            live_blocks = 0
+    {
+        rm::heap_buffer<int> buf(8);                    // ctor: new[8] + counter up
+        std::print("after ctor:       live_blocks = {}\n",
+                   rm::heap_buffer<int>::live_block_count());    // prints: after ctor:       live_blocks = 1
+        buf.release();                                  // explicit release (public in this skeleton)
+        std::print("after release():  live_blocks = {}\n",
+                   rm::heap_buffer<int>::live_block_count());    // prints: after release():  live_blocks = 0
+    }                                                    // dtor: release() again — p_ is already nullptr, no-op
+    std::print("after scope:      live_blocks = {}\n",
+               rm::heap_buffer<int>::live_block_count());        // prints: after scope:      live_blocks = 0
 }
 ```
 
@@ -137,12 +259,58 @@ This is the actual point of RAII. Without it, `new` + manual `delete` leaks on *
 mid-scope — and the counter still comes back to 0:
 
 ```cpp
+// Complete program — the risky lambda is verbatim from main.cpp (demo08 S2);
+// heap_buffer is the §8.1/§8.3 skeleton (members verbatim from
+// include/raii/raii.hpp) extended with operator[] so buf[i] works.
+#include <atomic>      // <- standard library: std::atomic
+#include <cstddef>     // <- standard library: std::size_t
+#include <print>       // <- standard library: std::print
+#include <stdexcept>   // <- standard library: std::runtime_error
+
+namespace rm {        // <- chapter namespace
+
+template<class T>
+class heap_buffer {   // <- chapter-defined, §8.1 — skeleton: ctor + operator[] + release path
+    T* p_ = nullptr;
+    std::size_t n_ = 0;
+    static inline std::atomic<long> live_blocks{0};
+
+public:
+    explicit heap_buffer(std::size_t n) : p_(new T[n]()), n_(n) { ++live_blocks; } // <- §8.1 (verbatim)
+    T& operator[](std::size_t i) { return p_[i]; }                         // <- raii.hpp (verbatim)
+
+    ~heap_buffer() { release(); }                                          // <- raii.hpp (verbatim)
+    static long live_block_count() noexcept { return live_blocks.load(); } // <- raii.hpp (verbatim)
+
+private:
+    void release() noexcept {                                              // <- raii.hpp §8.3 (verbatim)
+        if (p_) { delete[] p_; --live_blocks; }
+        p_ = nullptr;
+        n_ = 0;
+    }
+};
+
+} // namespace rm
+
+using namespace rm;   // <- so the verbatim lambda line below can say heap_buffer<int>
+
+int main() {
 auto risky = [](int n) -> long long {
     heap_buffer<int> buf(n);                     // resource acquired
     for (int i = 0; i < n; ++i) buf[i] = i * i;
     if (n % 2) throw std::runtime_error("odd counts not supported"); // <- throw AFTER acquiring
     return buf[n - 1];
 };
+
+    bool thrown = false;                                          // <- main.cpp S2
+    try { risky(101); } catch (const std::runtime_error&) { thrown = true; }
+    std::print("risky(101) threw: {}\n", thrown);                 // prints: risky(101) threw: true
+    std::print("live_blocks after the throw: {}\n",               // prints: live_blocks after the throw: 0
+               rm::heap_buffer<int>::live_block_count());          // dtor ran despite the throw
+    std::print("risky(100) returned: {}\n", risky(100));          // prints: risky(100) returned: 9801
+    std::print("live_blocks at the end: {}\n",                    // prints: live_blocks at the end: 0
+               rm::heap_buffer<int>::live_block_count());
+}
 ```
 
 The lambda, read part by part:
@@ -174,16 +342,58 @@ calls `CreateFileW`, and on failure it **throws** — the Win32 `GetLastError()`
 real `std::error_code`, so a magic sentinel can't flow through the call chain:
 
 ```cpp
-explicit file_handle(const wchar_t* path,
-                     DWORD access = GENERIC_READ,
-                     DWORD share = FILE_SHARE_READ) {
-    h_ = CreateFileW(path, access, share, nullptr,
-                     OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (h_ == INVALID_HANDLE_VALUE)                       // <- the sentinel marks failure
-        throw std::system_error(
-            std::error_code{static_cast<int>(::GetLastError()), std::system_category()},
-            "CreateFileW failed");
-    ++live_handles;                                       // counted only on success
+// Complete program — the ctor is verbatim from include/raii/raii.hpp
+// (namespace rm, §8.5). h_/live_handles, close(), is_open() and the dtor
+// complete the class and are verbatim from the same header. The Win32
+// prelude (WIN32_LEAN_AND_MEAN / NOMINMAX / windows.h) is verbatim from the
+// top of raii.hpp.
+#define WIN32_LEAN_AND_MEAN   // <- raii.hpp (verbatim): keep windows.h lean
+#define NOMINMAX
+#include <windows.h>          // <- Win32 SDK: HANDLE, CreateFileW, CloseHandle, ...
+#include <atomic>             // <- standard library: std::atomic
+#include <print>              // <- standard library: std::print
+#include <system_error>       // <- standard library: std::system_error, std::error_code
+
+namespace rm {        // <- chapter namespace
+
+class file_handle {   // <- chapter-defined, §8.5 — skeleton: ctor + the release path around it
+    HANDLE h_ = INVALID_HANDLE_VALUE;                 // <- chapter-defined member, §8.5 (verbatim)
+    static inline std::atomic<long> live_handles{0};  // <- chapter-defined member, §8.5 (verbatim)
+
+public:
+    explicit file_handle(const wchar_t* path,
+                         DWORD access = GENERIC_READ,
+                         DWORD share = FILE_SHARE_READ) {
+        h_ = CreateFileW(path, access, share, nullptr,
+                         OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (h_ == INVALID_HANDLE_VALUE)                       // <- the sentinel marks failure
+            throw std::system_error(
+                std::error_code{static_cast<int>(::GetLastError()), std::system_category()},
+                "CreateFileW failed");
+        ++live_handles;                                       // counted only on success
+    }
+
+    ~file_handle() { close(); }                               // <- raii.hpp (verbatim)
+    void close() noexcept {                                   // <- raii.hpp §8.6 (verbatim)
+        if (h_ != INVALID_HANDLE_VALUE) {
+            ::CloseHandle(h_);
+            --live_handles;
+            h_ = INVALID_HANDLE_VALUE;
+        }
+    }
+    bool is_open() const noexcept { return h_ != INVALID_HANDLE_VALUE; } // <- raii.hpp (verbatim)
+    static long live_handle_count() noexcept { return live_handles.load(); } // <- raii.hpp (verbatim)
+};
+
+} // namespace rm
+
+int main() {
+    bool threw = false;                                       // <- main.cpp S3's failure check
+    try { rm::file_handle(L"rm08_fence_no_such_xyz.txt"); }   // <- a file that does not exist
+    catch (const std::system_error&) { threw = true; }
+    std::print("open failure threw std::system_error: {}\n", threw);          // prints: open failure threw std::system_error: true
+    std::print("live_handles after the failure: {}\n",                        // prints: live_handles after the failure: 0
+               rm::file_handle::live_handle_count());          // acquire-then-count: a failed open is never counted
 }
 ```
 
@@ -218,12 +428,66 @@ acts only when the handle isn't already the sentinel, and restores it afterward 
 makes calling `close()` twice (explicitly, then again from the destructor) safe:
 
 ```cpp
-void close() noexcept {
+// Complete program — close() is verbatim from include/raii/raii.hpp
+// (namespace rm, §8.6); the ctor, h_/live_handles, is_open() and the dtor
+// are verbatim from §8.5. The Win32 prelude is verbatim from the top of
+// raii.hpp. main creates a temporary file to open (scaffolding).
+#define WIN32_LEAN_AND_MEAN   // <- raii.hpp (verbatim): keep windows.h lean
+#define NOMINMAX
+#include <windows.h>          // <- Win32 SDK: HANDLE, CreateFileW, CloseHandle, DeleteFileW
+#include <atomic>             // <- standard library: std::atomic
+#include <fstream>            // <- standard library: std::ofstream (make the temp file)
+#include <print>              // <- standard library: std::print
+#include <system_error>       // <- standard library: std::system_error, std::error_code
+
+namespace rm {        // <- chapter namespace
+
+class file_handle {   // <- chapter-defined, §8.5 — skeleton: ctor + close() + the guards around it
+    HANDLE h_ = INVALID_HANDLE_VALUE;                 // <- chapter-defined member, §8.5 (verbatim)
+    static inline std::atomic<long> live_handles{0};  // <- chapter-defined member, §8.5 (verbatim)
+
+public:
+    explicit file_handle(const wchar_t* path,
+                         DWORD access = GENERIC_READ,
+                         DWORD share = FILE_SHARE_READ) {
+        h_ = CreateFileW(path, access, share, nullptr,
+                         OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (h_ == INVALID_HANDLE_VALUE)
+            throw std::system_error(
+                std::error_code{static_cast<int>(::GetLastError()), std::system_category()},
+                "CreateFileW failed");
+        ++live_handles;
+    }
+
+void close() noexcept {                               // <- the fence: idempotent close (§8.6)
     if (h_ != INVALID_HANDLE_VALUE) {    // <- the sentinel is the guard's memory
         ::CloseHandle(h_);
         --live_handles;
         h_ = INVALID_HANDLE_VALUE;
     }
+}
+
+    ~file_handle() { close(); }                               // <- raii.hpp (verbatim)
+    bool is_open() const noexcept { return h_ != INVALID_HANDLE_VALUE; } // <- raii.hpp (verbatim)
+    static long live_handle_count() noexcept { return live_handles.load(); } // <- raii.hpp (verbatim)
+};
+
+} // namespace rm
+
+int main() {
+    const wchar_t* path = L"rm08_fence_close_tmp.txt";
+    {   // <- scaffolding: make the file to open (main.cpp S3 does the same with ofstream)
+        std::ofstream out(path, std::ios::binary);
+        out << "close-demo";
+    }
+    rm::file_handle fh(path);                           // <- CreateFileW in the ctor (main.cpp S3)
+    std::print("is_open after ctor: {}\n", fh.is_open());               // prints: is_open after ctor: true
+    fh.close();
+    fh.close();                                          // <- main.cpp S3: the second close is a no-op
+    std::print("is_open after two closes: {}\n", fh.is_open());         // prints: is_open after two closes: false
+    std::print("live_handles after two closes: {}\n",                   // prints: live_handles after two closes: 0
+               rm::file_handle::live_handle_count());    // closed exactly once, counted exactly once
+    ::DeleteFileW(path);                                 // tidy up (main.cpp S3)
 }
 ```
 
@@ -242,10 +506,27 @@ its own release call, and `std::unique_ptr` generalizes: **any** callable with t
 matching signature can be the deleter. Here's a *stateful* one — it counts frees:
 
 ```cpp
-struct counting_free {
+// Complete program — counting_free is verbatim from main.cpp (demo08 S4);
+// the direct call in main is scaffolding that exercises the call operator
+// without unique_ptr (that pairing is §8.7's next fence).
+#include <atomic>     // <- standard library: std::atomic
+#include <cstdlib>    // <- standard library: std::malloc, std::free
+#include <print>      // <- standard library: std::print
+
+struct counting_free {   // <- main.cpp S4 (demo08), verbatim
     std::atomic<long>* f;
     void operator()(int* p) const { if (p) { ++(*f); std::free(p); } }
 };
+
+int main() {
+    std::atomic<long> frees{0};                                       // <- main.cpp S4: the counter
+    int* raw = static_cast<int*>(std::malloc(sizeof(int)));          // <- main.cpp S4: a C allocation
+    if (raw == nullptr) return 1;
+    counting_free{&frees}(raw);                   // invoke the call operator directly: counts + frees
+    std::print("frees after one call: {}\n", frees.load());           // prints: frees after one call: 1
+    counting_free{&frees}(nullptr);                // the if (p) guard: no free, no count
+    std::print("frees after a null call: {}\n", frees.load());        // prints: frees after a null call: 1
+}
 ```
 
 `void operator()(int* p) const` is the piece that makes the struct a deleter:
@@ -260,8 +541,30 @@ struct counting_free {
 Pair it with a `malloc`'d pointer and the deleter runs exactly once, at scope exit:
 
 ```cpp
+// Complete program — counting_free is verbatim from main.cpp (demo08 S4);
+// the unique_ptr declaration and its caret line are this section's own, the
+// malloc/counter setup is verbatim from main.cpp S4.
+#include <atomic>     // <- standard library: std::atomic
+#include <cstdlib>    // <- standard library: std::malloc, std::free
+#include <memory>     // <- standard library: std::unique_ptr
+#include <print>      // <- standard library: std::print
+
+struct counting_free {   // <- main.cpp S4 (demo08), verbatim
+    std::atomic<long>* f;
+    void operator()(int* p) const { if (p) { ++(*f); std::free(p); } }
+};
+
+int main() {
+    std::atomic<long> frees{0};                                       // <- main.cpp S4 (verbatim)
+    int* raw = static_cast<int*>(std::malloc(64 * sizeof(int)));      // <- main.cpp S4 (verbatim)
+    if (raw == nullptr) return 1;
+    {
 std::unique_ptr<int, counting_free> p(raw, counting_free{&frees});
 //                 ^ the deleter type is part of the pointer's type
+        std::print("frees inside the scope: {}\n", frees.load());     // prints: frees inside the scope: 0
+    }                                                                  // <- scope exit: the deleter runs, exactly once
+    std::print("frees after the scope: {}\n", frees.load());          // prints: frees after the scope: 1
+}
 ```
 
 Reading the declaration, template argument by template argument:
@@ -302,7 +605,22 @@ if both point at raw memory.*
 two objects hold strong references to *each other*. The fixtures wire up exactly that:
 
 ```cpp
-struct parent_cyclic {
+// Complete program — the two cyclic fixtures are verbatim from
+// include/raii/raii.hpp (namespace rm, §8.8), as are the out-of-line
+// destructor definitions and the acyclic fixtures that show the fix. The
+// bodies of main follow main.cpp S5 (verbatim structure).
+#include <atomic>     // <- standard library: std::atomic
+#include <memory>     // <- standard library: std::shared_ptr, std::make_shared
+#include <print>      // <- standard library: std::print
+
+namespace rm {        // <- chapter namespace
+
+struct parent_cyclic;
+struct child_cyclic;
+struct parent_acyclic;
+struct child_acyclic;
+
+struct parent_cyclic {   // <- chapter-defined, §8.8 (verbatim)
     static inline std::atomic<long> live{0};
     parent_cyclic() { ++live; }
     ~parent_cyclic();
@@ -314,6 +632,45 @@ struct child_cyclic {
     ~child_cyclic();
     std::shared_ptr<parent_cyclic> parent; // strong ref back — a cycle
 };
+
+struct parent_acyclic {   // <- chapter-defined, §8.8 (verbatim): the fix, weak back edge
+    static inline std::atomic<long> live{0};
+    parent_acyclic() { ++live; }
+    ~parent_acyclic();
+    std::shared_ptr<child_acyclic> child;
+};
+struct child_acyclic {
+    static inline std::atomic<long> live{0};
+    child_acyclic() { ++live; }
+    ~child_acyclic();
+    std::weak_ptr<parent_acyclic> parent;   // the fix: observe, don't own
+};
+
+inline parent_cyclic::~parent_cyclic() { --live; }   // <- raii.hpp (verbatim): out-of-line, see §8.8 prose
+inline child_cyclic::~child_cyclic() { --live; }
+inline parent_acyclic::~parent_acyclic() { --live; }
+inline child_acyclic::~child_acyclic() { --live; }
+
+} // namespace rm
+
+using namespace rm;   // <- so the fixture names below stay unqualified, as in main.cpp
+
+int main() {
+    {
+        auto p = std::make_shared<parent_cyclic>();          // <- main.cpp S5 (verbatim)
+        p->child = std::make_shared<child_cyclic>();
+        p->child->parent = p;                       // parent<->child, both strong
+    }
+    std::print("cyclic  after the scope: parent live = {}, child live = {}\n",   // prints: cyclic  after the scope: parent live = 1, child live = 1
+               parent_cyclic::live.load(), child_cyclic::live.load());           // (the leak: neither count reaches 0)
+    {
+        auto p = std::make_shared<parent_acyclic>();         // <- main.cpp S5 (verbatim)
+        p->child = std::make_shared<child_acyclic>();
+        p->child->parent = p;                       // weak back-reference
+    }
+    std::print("acyclic after the scope: parent live = {}, child live = {}\n",   // prints: acyclic after the scope: parent live = 0, child live = 0
+               parent_acyclic::live.load(), child_acyclic::live.load());         // (the fix: both destructors ran)
+}
 ```
 
 One line in the fixtures needs a note: `~parent_cyclic();` *declares* the destructor
@@ -341,17 +698,42 @@ on construction and unlocks on destruction, so the unlock happens on early retur
 generalizes to any enter/exit pair:
 
 ```cpp
-struct enter_cs {                               // a scoped flag
+// Complete program — enter_cs and the work lambda are verbatim from
+// main.cpp (demo08 S6); DEMO_CHECK and check_failed are verbatim from
+// main.cpp's check helper. std::mutex m and std::atomic<long> inside are
+// verbatim from main.cpp S6.
+#include <atomic>     // <- standard library: std::atomic
+#include <cstdio>     // <- standard library: std::fprintf, stderr (check_failed)
+#include <cstdlib>    // <- standard library: std::exit (check_failed)
+#include <mutex>      // <- standard library: std::mutex, std::lock_guard
+#include <print>      // <- standard library: std::print
+
+[[noreturn]] void check_failed(const char* c) {   // <- main.cpp (verbatim)
+    std::fprintf(stderr, "DEMO CHECK FAILED: %s\n", c);
+    std::exit(1);
+}
+#define DEMO_CHECK(cond) do { if (!(cond)) check_failed(#cond); } while (0)  // <- main.cpp (verbatim)
+
+struct enter_cs {                               // a scoped flag   <- main.cpp S6 (verbatim)
     explicit enter_cs(std::atomic<long>& d) : d_(d) { ++d_; }
     ~enter_cs() { --d_; }
     std::atomic<long>& d_;
 };
+
+int main() {
+    std::mutex m;                        // <- main.cpp S6 (verbatim)
+    std::atomic<long> inside{0};         // <- main.cpp S6 (verbatim)
+
 auto work = [&]() {
     std::lock_guard<std::mutex> lock(m);        // resource #1: the mutex
     enter_cs in(inside);                        // resource #2: the flag
     DEMO_CHECK(inside.load() == 1);
     // (function ends here: both release, reverse order of acquisition)
 };
+
+    work();
+    std::print("inside released after work(): {}\n", inside.load() == 0);   // prints: inside released after work(): true
+}
 ```
 
 Three small pieces in that snippet:

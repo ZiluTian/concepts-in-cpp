@@ -1,6 +1,6 @@
 # concepts-in-cpp
 
-**A study book of modern C++ — eight self-contained chapters, each one an
+**A study book of modern C++ — nine self-contained chapters, each one an
 interview-prep deep dive into a C++20/23/26 feature cluster, built, tested, and
 run on real hardware (MSVC 14.44, `/std:c++latest` = C++26, `/W4` clean).**
 
@@ -19,8 +19,15 @@ passes CTest, and its demo prints a guided tour ending in
 
 ## How to read this book
 
-Every chapter README is a **bite-sized lesson**, not a reference sheet:
+Start with the **primer** — [00-primer](00-primer/) is the plain-English foundation
+every chapter leans on (with an [interview dictionary](00-primer/dictionary.md) of
+every key standard name). Then each chapter README is a **bite-sized lesson**, not a
+reference sheet:
 
+0. **Read the primer** ([00-primer](00-primer/README.md)) first if any of these feel
+   fuzzy — value categories, reference binding/deduction, the rule of five, move
+   semantics, the object model, containers, atomics, RAII. Every term is defined and
+   every card ends with the follow-up questions an interviewer would ask next.
 1. **Read the chapter README** — it opens with a one-sentence thesis, then walks
    through numbered sections (`§N.1`, `§N.2`, …). Each section explains *one* concept
    in plain English, shows a small code snippet, and ends with a **Check:** question
@@ -35,7 +42,7 @@ Every chapter README is a **bite-sized lesson**, not a reference sheet:
    rigorous version of the same claims.
 
 Each chapter is standalone — you can clone just one directory and build it.
-The same lessons are rendered on the [book site](https://zilitian.github.io/concepts-in-cpp/).
+The same lessons are rendered on the [book site](https://ZiluTian.github.io/concepts-in-cpp/).
 
 ---
 
@@ -47,6 +54,7 @@ early — RAII is the discipline underneath all of C++.
 
 | # | Chapter | Theme | Headline C++ features |
 |---|---------|-------|------------------------|
+| 00 | [primer](00-primer/) | **Primer:** the ideas in plain English | value categories, deduction & references, rule of five, move/forwarding, templates, object model, containers, smart pointers, concepts, ranges, coroutines, expected, atomics, RAII — plus a [dictionary](00-primer/dictionary.md) of every key name |
 | 01 | [concepts-geometry](01-concepts-geometry/) | Concepts-driven geometry | C++20 `concept`, constrained templates, `requires`, overload ranking |
 | 02 | [ranges-stream](02-ranges-stream/) | Ranges data-stream engine | lazy views, the view protocol, a **custom** view + `range_adaptor_closure`, `views::chunk`/`join`, `ranges::to` |
 | 03 | [coroutines-scheduler](03-coroutines-scheduler/) | Coroutines: a task scheduler | hand-rolled `task<T>`, symmetric transfer, `yield`/`sleep` awaitables, `gather_group`, C++23 `std::generator` |
@@ -55,8 +63,13 @@ early — RAII is the discipline underneath all of C++.
 | 06 | [concurrency-lockfree](06-concurrency-lockfree/) | Lock-free SPSC + `jthread` pool | atomics & memory orders (acquire/release), a lock-free ring buffer, `stop_source`/`stop_token`/`stop_callback` |
 | 07 | [capstone-tinydb](07-capstone-tinydb/) | **Capstone:** `tinydb` | one fixed-shape table exposed through `mdspan`, spans, `generator`, `expected`, and a lock-free import queue — all of the above at once |
 | 08 | [resource-management](08-resource-management/) | RAII & resource management | move-only guards, live counters, exception safety, custom deleters, `unique_ptr`/`shared_ptr`/`weak_ptr`, locks as resources |
+| 09 | [core-cpp](09-core-cpp/) | Core C++: language, object model & STL | ctor/dtor order, copy elision & NRVO, `noexcept` moves, UB & `bit_cast`, casts & keywords, layout/alignment/padding, ODR & linking, lambdas & `std::function`, float traps, STL internals, exception safety |
 
-**Suggested path:** `01 → 02 → 03 → 04 → 05 → 06 → 07 (capstone) → 08`.
+**Suggested path:** `00 (primer) → 01 → 02 → 03 → 04 → 05 → 06 → 07 (capstone) → 08 → 09`.
+Chapter 09 is the catch-all of language, object-model and STL details
+(construction order, deduction, layout, ODR, STL internals) — read it after the
+feature chapters, or dip into it whenever one of its sections is the gap you
+need to close.
 Short on time? `08` (RAII) and `05` (`expected`) are the two highest-yield
 interview chapters; `06` (memory orders) is the one people most often get
 wrong.

@@ -11,6 +11,12 @@
 **How to read this chapter:** each section is bite-sized — a plain-English explanation,
 a small snippet taken verbatim from the library, and a **Check:** question with the
 answer right after it. Don't scroll past a Check without answering it in your head.
+Every snippet below is either a **complete program** (it compiles as shown — each
+fence starts with the compile line — and the expected output is in a comment) or an
+**illustrative excerpt** of real `include/coro/coro.hpp` code, followed by a
+compilable companion that proves the section's claim. Chapter-defined names are
+marked with their provenance (this chapter's header vs. `main.cpp` vs. the standard
+library).
 
 ---
 
@@ -23,9 +29,39 @@ state), and `std::coroutine_handle` is a typed pointer to that frame. You never 
 the frame yourself — the compiler calls hooks on a nested `promise_type` you provide.
 
 ```cpp
+// Compile & run (from the chapter root, MSVC):
+//   cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include "coro/coro.hpp"   // <- chapter-defined: coro::task, coro::yield (§3.3),
+                           //    coro::scheduler (§3.8), coro::gather_group (§3.9)
+#include <iostream>        // <- standard library: std::cout
+#include <string>          // <- standard library: std::string
+
+// <- chapter-defined, main.cpp — the demo's logging helper (verbatim, minus the
+//    LOG bookkeeping this fence doesn't need):
+void say(const std::string& s) { std::cout << "  " << s << "\n"; }
+
 // ---- scenario 1: FIFO interleaving through yield() -------------------------
 coro::task<void> A() { say("A-1"); co_await coro::yield(); say("A-2"); }  // <- suspend/resume in one line
 coro::task<void> B() { say("B-1"); co_await coro::yield(); say("B-2"); }
+
+coro::task<void> root(coro::scheduler& s) {   // <- addition: drive A and B through the scheduler
+    coro::gather_group g(&s);
+    g.spawn([] { return A(); });
+    g.spawn([] { return B(); });
+    co_await g;
+    co_return;
+}
+
+int main() {
+    coro::scheduler sched;
+    sched.spawn(root(sched));
+    sched.run_until_complete();
+    // expected output:
+    //   A-1
+    //   B-1
+    //   A-2
+    //   B-2
+}
 ```
 
 A and B each yield once, and because the scheduler is FIFO the demo's transcript is
@@ -47,6 +83,10 @@ Here `initial_suspend` returns `std::suspend_always`, so the task is **lazy**: c
 `A()` returns an inert handle and runs *nothing*.
 
 ```cpp
+// ILLUSTRATIVE EXCERPT — not a standalone program: these are verbatim members of
+// coro::task<T>::promise_type in include/coro/coro.hpp (the `<-` comments are
+// annotations). The compilable companion after this fence proves the lazy-start
+// claim with the real coro::task.
         // --- the coroutine protocol (what an interview expects you to name) ---
         task<T> get_return_object() {
             // MSVC quirk: coroutine_handle has no standard from_this();
@@ -56,6 +96,33 @@ Here `initial_suspend` returns `std::suspend_always`, so the task is **lazy**: c
 
         // LAZY: do not start on the creator's stack.
         std::suspend_always initial_suspend() noexcept { return {}; }  // <- lazy start
+```
+
+Compilable companion — the lazy-start claim, against the header's real `task`
+(`initial_suspend` returning `suspend_always` is what makes the body inert until
+the scheduler resumes it):
+
+```cpp
+// Compile & run (from the chapter root, MSVC):
+//   cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include "coro/coro.hpp"   // <- chapter-defined: coro::task (§3.2), coro::scheduler (§3.8)
+#include <iostream>        // <- standard library: std::cout
+
+coro::task<void> worker() {           // <- addition: a task whose body is observable
+    std::cout << "body ran\n";
+    co_return;                        // C++26: co_return, not return (§3.2's note)
+}
+
+int main() {
+    auto t = worker();   // fresh LAZY task: nothing has run yet (main.cpp's own wording, S4 setup)
+    std::cout << "created; body has NOT run\n";
+    coro::scheduler s;
+    s.spawn(std::move(t));
+    s.run_until_complete();
+    // expected output:
+    // created; body has NOT run
+    // body ran
+}
 ```
 
 (One toolchain note: under `/std:c++latest` — C++26 — coroutine bodies must say
@@ -90,6 +157,10 @@ a value, or a rethrown exception. `yield()` is the smallest possible awaiter: it
 suspends, and parking means "put me at the back of the ready queue".
 
 ```cpp
+// ILLUSTRATIVE EXCERPT — not a standalone program: verbatim from
+// include/coro/coro.hpp, where this is coro::yield (namespace coro); the `<-`
+// comments are annotations. The compilable companion after this fence runs the
+// real coro::yield() on the scheduler.
 inline task<void> yield() {
     struct awaitor {
         bool await_ready() const noexcept { return false; }             // <- always suspend
@@ -99,6 +170,36 @@ inline task<void> yield() {
         void await_resume() noexcept {}                                 // <- no value to deliver
     };
     co_await awaitor{};
+}
+```
+
+Compilable companion — `coro::yield()` driving a task through the scheduler:
+
+```cpp
+// Compile & run (from the chapter root, MSVC):
+//   cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include "coro/coro.hpp"   // <- chapter-defined: coro::yield (§3.3), coro::task, coro::scheduler (§3.8)
+#include <iostream>        // <- standard library: std::cout
+#include <string>          // <- standard library: std::string
+
+// <- chapter-defined, main.cpp — the demo's logging helper (verbatim, minus the
+//    LOG bookkeeping this fence doesn't need):
+void say(const std::string& s) { std::cout << "  " << s << "\n"; }
+
+coro::task<void> demo() {
+    say("before yield");
+    co_await coro::yield();      // <- the awaitable defined in the excerpt above
+    say("after yield");
+    co_return;
+}
+
+int main() {
+    coro::scheduler s;
+    s.spawn(demo());
+    s.run_until_complete();
+    // expected output:
+    //   before yield
+    //   after yield
 }
 ```
 
@@ -129,6 +230,11 @@ suspended forever"). That's the asynchronous-completion pattern: the pump resume
 waiter on a later iteration, and finished frames get destroyed at a safe moment (§3.8).
 
 ```cpp
+// ILLUSTRATIVE EXCERPT — not a standalone program: verbatim member of
+// final_awaitor inside coro::task<T>::promise_type in include/coro/coro.hpp
+// (the `<-` comment is an annotation). The compilable companion after this
+// fence runs the real asynchronous hand-off: a finishing task's continuation
+// is enqueued and resumed by the pump on a later iteration.
             std::coroutine_handle<> await_suspend(std::coroutine_handle<promise_type> h) noexcept {
                 auto& p = h.promise();
                 p.done_ = true;
@@ -141,6 +247,37 @@ waiter on a later iteration, and finished frames get destroyed at a safe moment 
                 // <- symmetric transfer: await_suspend returns a handle; noop = "suspended forever"
                 return std::noop_coroutine(); // stay suspended; we are done
             }
+```
+
+Compilable companion — the hand-off end to end: `root` awaits `produce`; when
+`produce` finishes, `final_awaitor` enqueues the continuation instead of
+resuming inline, and the pump later resumes `root`, which extracts the value:
+
+```cpp
+// Compile & run (from the chapter root, MSVC):
+//   cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include "coro/coro.hpp"   // <- chapter-defined: coro::task (§3.2), coro::yield (§3.3),
+                           //    coro::scheduler (§3.8)
+#include <iostream>        // <- standard library: std::cout
+
+coro::task<int> produce() {          // <- addition: a task with a continuation and a value
+    co_await coro::yield();
+    co_return 42;
+}
+
+coro::task<void> root() {
+    int v = co_await produce();      // <- registers root as produce's continuation
+    std::cout << "value = " << v << "\n";
+    co_return;
+}
+
+int main() {
+    coro::scheduler s;
+    s.spawn(root());
+    s.run_until_complete();
+    // expected output:
+    // value = 42
+}
 ```
 
 How the pieces connect: the snippet's `await_suspend` is never called by a `co_await` —
@@ -167,6 +304,10 @@ future, `co_await`ing the same task twice is ill-defined. The header ends with
 `~task()` destroys whatever frame is still alive (including one never started).
 
 ```cpp
+// ILLUSTRATIVE EXCERPT — not a standalone program: verbatim members of
+// coro::task<T> in include/coro/coro.hpp (the `<-` comment is an annotation).
+// The compilable companion after this fence proves move-only semantics and
+// the exchange hand-off with the real coro::task<int>.
     task(const task&) = delete;
     task& operator=(const task&) = delete;                              // <- no copies: one frame, one owner
 
@@ -178,6 +319,43 @@ future, `co_await`ing the same task twice is ill-defined. The header ends with
         }
         return *this;
     }
+```
+
+Compilable companion — the header's own move-only proofs plus a live move:
+`a` is moved into `b` (exchange nulls `a`'s handle), and only `b`'s frame is
+awaited and destroyed:
+
+```cpp
+// Compile & run (from the chapter root, MSVC):
+//   cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include "coro/coro.hpp"   // <- chapter-defined: coro::task (§3.5), coro::yield (§3.3),
+                           //    coro::scheduler (§3.8)
+#include <type_traits>     // <- standard library: std::is_copy_constructible_v, std::is_move_constructible_v
+#include <utility>         // <- standard library: std::exchange, std::move
+#include <iostream>        // <- standard library: std::cout
+
+// The header's own end-of-file proofs, re-checked here (coro.hpp, verbatim):
+static_assert(!std::is_copy_constructible_v<coro::task<int>>);
+static_assert(std::is_move_constructible_v<coro::task<int>>);
+
+coro::task<int> make_value(int x) { co_await coro::yield(); co_return x; }  // <- main.cpp, verbatim
+
+coro::task<void> root() {
+    auto a = make_value(7);
+    auto b = std::move(a);        // <- move ctor: exchange transfers the handle, nulls a
+    // a is now inert: its destructor has nothing to destroy.
+    int v = co_await std::move(b);
+    std::cout << "value = " << v << "\n";
+    co_return;
+}
+
+int main() {
+    coro::scheduler s;
+    s.spawn(root());
+    s.run_until_complete();
+    // expected output:
+    // value = 7
+}
 ```
 
 Reading `std::exchange(o.h_, {})`:
@@ -205,6 +383,11 @@ because `std::coroutine_handle` is trivially copyable — a plain `std::move` wo
 it, and the temporary task's destructor would double-destroy the frame.
 
 ```cpp
+// ILLUSTRATIVE EXCERPT — not a standalone program: verbatim member of the
+// awaiter struct inside coro::task<T> in include/coro/coro.hpp (the `<-`
+// comments are annotations). The compilable companion after the next fence
+// runs the real await_resume: value extraction, frame destruction, and
+// exception rethrow.
         T await_resume() {
             auto& p = h.promise();
             T out = p.value ? std::move(*p.value) : T{};
@@ -218,6 +401,9 @@ it, and the temporary task's destructor would double-destroy the frame.
 ```
 
 ```cpp
+// ILLUSTRATIVE EXCERPT — not a standalone program: verbatim member of
+// coro::task<T> in include/coro/coro.hpp (the `<-` comment is an annotation).
+// The compilable companion after this fence runs the real co_await path.
     awaiter operator co_await() && {                                    // <- only rvalues (temporaries) may be awaited
         // CRITICAL: std::coroutine_handle is trivially copyable — std::move on
         // it does NOT null the source. Explicitly take the handle out with
@@ -225,6 +411,46 @@ it, and the temporary task's destructor would double-destroy the frame.
         // would destroy a frame the awaiter already freed (double destroy).
         return awaiter{std::exchange(h_, {})};                          // <- null the source explicitly
     }
+```
+
+Compilable companion — the whole `co_await task` path with the header's real
+`task`: a value extracted from one task, an exception rethrown from another at
+the `co_await` point (main.cpp's S4 pattern):
+
+```cpp
+// Compile & run (from the chapter root, MSVC):
+//   cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include "coro/coro.hpp"   // <- chapter-defined: coro::task (§3.6), coro::yield (§3.3),
+                           //    coro::scheduler (§3.8)
+#include <iostream>        // <- standard library: std::cout
+#include <stdexcept>       // <- standard library: std::runtime_error
+
+coro::task<int> make_value(int x) { co_await coro::yield(); co_return x; }  // <- main.cpp, verbatim
+coro::task<void> boom()         { throw std::runtime_error("boom"); }       // <- main.cpp, verbatim
+
+coro::task<void> root() {
+    int v = co_await make_value(7);           // <- await_resume extracts 7, destroys the frame
+    std::cout << "value = " << v << "\n";
+    bool caught = false;
+    try {
+        co_await boom();                      // <- await_resume rethrows the caught exception
+    } catch (std::runtime_error const& e) {
+        caught = true;
+        std::cout << "caught: " << e.what() << "\n";
+    }
+    std::cout << "rethrown: " << (caught ? "yes" : "no") << "\n";
+    co_return;
+}
+
+int main() {
+    coro::scheduler s;
+    s.spawn(root());
+    s.run_until_complete();
+    // expected output:
+    // value = 7
+    // caught: boom
+    // rethrown: yes
+}
 ```
 
 Reading `awaiter operator co_await() &&`, part by part:
@@ -253,6 +479,10 @@ sleeps, so a whole event loop's timing is testable in milliseconds — and fully
 deterministic: the demo asserts exact transcripts and exact virtual time.
 
 ```cpp
+// ILLUSTRATIVE EXCERPT — not a standalone program: verbatim from
+// include/coro/coro.hpp, where this is coro::sleep (namespace coro). The
+// compilable companion after this fence runs the real coro::sleep() on the
+// virtual clock.
 inline task<void> sleep(std::chrono::steady_clock::duration d) {
     struct awaitor {
         std::chrono::steady_clock::duration d;
@@ -264,6 +494,35 @@ inline task<void> sleep(std::chrono::steady_clock::duration d) {
         void await_resume() noexcept {}
     };
     co_await awaitor{d};
+}
+```
+
+Compilable companion — `coro::sleep()` parks on a deadline; no real time
+passes, and the scheduler's virtual clock lands exactly on it:
+
+```cpp
+// Compile & run (from the chapter root, MSVC):
+//   cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include "coro/coro.hpp"   // <- chapter-defined: coro::sleep (§3.7), coro::task,
+                           //    coro::scheduler (§3.8)
+#include <chrono>          // <- standard library: std::chrono::milliseconds
+#include <iostream>        // <- standard library: std::cout
+
+coro::task<void> worker(coro::scheduler& s) {   // <- addition: drive sleep() on the virtual clock
+    co_await coro::sleep(std::chrono::milliseconds(5));
+    std::cout << "slept; virtual now = "
+              << std::chrono::duration_cast<std::chrono::milliseconds>(
+                     s.now().time_since_epoch()).count()
+              << "ms\n";
+    co_return;
+}
+
+int main() {
+    coro::scheduler s;
+    s.spawn(worker(s));
+    s.run_until_complete();
+    // expected output:
+    // slept; virtual now = 5ms
 }
 ```
 
@@ -282,6 +541,10 @@ work always beats the clock — which is why scenario S2's transcript is exactly
 `T0-now T0-later T2@5 T2@5y T1@10`, ending with `now == 10ms`.
 
 ```cpp
+// ILLUSTRATIVE EXCERPT — not a standalone program: verbatim loop from
+// scheduler::run_until_complete() in include/coro/coro.hpp (the `<-` comment
+// is an annotation). The compilable companion after this fence runs the real
+// pump: ready work always beats the virtual clock.
         while (!ready_.empty() || !timers_.empty()) {
             if (ready_.empty()) {
                 // Drained: jump the virtual clock to the next deadline.
@@ -294,6 +557,55 @@ work always beats the clock — which is why scenario S2's transcript is exactly
             auto h = ready_.front();
             ready_.pop_front();
             h.resume();                                                 // <- FIFO: oldest ready task resumes first
+```
+
+Compilable companion — the pump's ordering rule, proven with main.cpp's own
+scenario 2: T0/T2's ready work runs before the clock jumps to T1's 10 ms
+deadline, and the virtual clock ends at exactly 10 ms:
+
+```cpp
+// Compile & run (from the chapter root, MSVC):
+//   cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include "coro/coro.hpp"   // <- chapter-defined: coro::scheduler (§3.8), coro::yield (§3.3),
+                           //    coro::sleep (§3.7), coro::gather_group (§3.9), coro::task
+#include <chrono>          // <- standard library: std::chrono::milliseconds
+#include <iostream>        // <- standard library: std::cout
+#include <string>          // <- standard library: std::string
+
+// <- chapter-defined, main.cpp — the demo's logging helper (verbatim, minus the
+//    LOG bookkeeping this fence doesn't need):
+void say(const std::string& s) { std::cout << "  " << s << "\n"; }
+
+// <- chapter-defined, main.cpp — scenario 2's three tasks (verbatim):
+coro::task<void> T1() { co_await coro::sleep(std::chrono::milliseconds(10)); say("T1@10"); }
+coro::task<void> T2() { co_await coro::sleep(std::chrono::milliseconds(5));  say("T2@5");  co_await coro::yield(); say("T2@5y"); }
+coro::task<void> T0() { say("T0-now"); co_await coro::yield(); say("T0-later"); }
+
+coro::task<void> root(coro::scheduler& s) {   // <- addition: spawn order as in main.cpp's S2
+    coro::gather_group g(&s);
+    g.spawn([] { return T1(); });
+    g.spawn([] { return T2(); });
+    g.spawn([] { return T0(); });
+    co_await g;
+    co_return;
+}
+
+int main() {
+    coro::scheduler s;
+    s.spawn(root(s));
+    s.run_until_complete();
+    std::cout << "now = "
+              << std::chrono::duration_cast<std::chrono::milliseconds>(
+                     s.now().time_since_epoch()).count()
+              << "ms virtual\n";
+    // expected output:
+    //   T0-now
+    //   T0-later
+    //   T2@5
+    //   T2@5y
+    //   T1@10
+    // now = 10ms virtual
+}
 ```
 
 **Check:** what would change if the loop advanced the clock *before* draining the ready
@@ -312,12 +624,58 @@ the demo checks results `[1, 2]` with `failures == 1`. The factories are stored 
 copyable callable with a copyable return type — a task-returning lambda is neither.
 
 ```cpp
+// ILLUSTRATIVE EXCERPT — not a standalone program: verbatim members of
+// coro::gather_group in include/coro/coro.hpp (the `<-` comment is an
+// annotation). The compilable companion after this fence runs the real group:
+// three children, one throwing, counted failure.
     explicit gather_group(scheduler* s) : sched_(s) {}
 
     void spawn(std::move_only_function<task<void>()> f) {               // <- C++23: std::function can't store this
         children_.push_back(std::move(f));
         ++remaining_;
     }
+```
+
+Compilable companion — the group end to end, with main.cpp's own S3 pieces:
+`compute(1)` and `compute(2)` succeed, `boom()` throws and is counted by
+`child_wrapper`, and `co_await g` resumes the parent only after all three:
+
+```cpp
+// Compile & run (from the chapter root, MSVC):
+//   cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include "coro/coro.hpp"   // <- chapter-defined: coro::gather_group (§3.9), coro::task,
+                           //    coro::yield (§3.3), coro::scheduler (§3.8)
+#include <iostream>        // <- standard library: std::cout
+#include <vector>          // <- standard library: std::vector
+#include <cstddef>         // <- standard library: std::size_t
+#include <stdexcept>       // <- standard library: std::runtime_error
+
+coro::task<int> compute(int v) { co_await coro::yield(); co_return v; }  // <- main.cpp, verbatim (C++26: co_return)
+coro::task<void> boom()         { throw std::runtime_error("boom"); }    // <- main.cpp, verbatim
+
+coro::task<void> gather_demo(coro::scheduler& s, std::vector<int>& out, std::size_t& failures) {
+    coro::gather_group g(&s);
+    g.spawn([&]() -> coro::task<void> { int v = co_await compute(1); out.push_back(v); co_return; });
+    g.spawn([&]() -> coro::task<void> { int v = co_await compute(2); out.push_back(v); co_return; });
+    g.spawn([&]() -> coro::task<void> { co_await boom(); co_return; });   // throws -> counted
+    co_await g;                                                          // wait for ALL three
+    failures = g.failures();                                             // report back
+    co_return;                                                           // <- addition: explicit C++26 exit
+}
+
+int main() {
+    coro::scheduler s;
+    std::vector<int> out;
+    std::size_t failures = 0;
+    auto r = gather_demo(s, out, failures);   // fresh LAZY task: nothing has run yet
+    s.spawn(std::move(r));
+    s.run_until_complete();
+    std::cout << "results: ";
+    for (int v : out) std::cout << v << " ";
+    std::cout << "failures: " << failures << "\n";
+    // expected output:
+    // results: 1 2 failures: 1
+}
 ```
 
 Reading `std::move_only_function<task<void>()>`:
@@ -346,10 +704,29 @@ constructing a generator runs its body **zero** times, `begin()` runs it up to t
 `co_yield`, and each `++it` runs it one more step.
 
 ```cpp
+// Compile & run (from the chapter root, MSVC — no chapter header needed here):
+//   cl /std:c++latest /W4 /EHsc fence.cpp
+#include <generator>      // <- standard library (C++23): std::generator
+#include <vector>         // <- standard library: std::vector
+#include <iostream>       // <- standard library: std::cout
+
 // ---- scenario 5: std::generator — the PULL-based lazy twin ------------------
+// <- chapter-defined, main.cpp — verbatim:
 std::generator<int> fib() {
     int a = 0, b = 1;
     for (;;) { co_yield a; int next = a + b; a = b; b = next; }         // <- co_yield suspends, handing a value to the iterator
+}
+
+int main() {
+    std::vector<int> vals;                          // <- addition: main.cpp's S5 pull loop:
+    auto gen = fib();
+    auto it = gen.begin();
+    for (int i = 0; i < 6; ++i) { vals.push_back(*it); ++it; }
+    std::cout << "fib: ";
+    for (int v : vals) std::cout << v << " ";
+    std::cout << "\n";
+    // expected output:
+    // fib: 0 1 1 2 3 5
 }
 ```
 

@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>concepts-in-cpp :: a modern C++ study book</title>
-<meta name="description" content="Eight self-contained, buildable C++20/23/26 chapters — concepts, ranges, coroutines, consteval, expected, lock-free concurrency, a capstone tinydb, and RAII. Each ships a self-checking demo and a CTest target." />
+<meta name="description" content="Nine self-contained, buildable C++20/23/26 chapters — concepts, ranges, coroutines, consteval, expected, lock-free concurrency, a capstone tinydb, RAII, and core C++ internals. Each ships a self-checking demo and a CTest target." />
 <meta name="theme-color" content="#0b0f17" />
 <meta property="og:title" content="concepts-in-cpp" />
 <meta property="og:description" content="A techy, interview-prep study book of modern C++. 8 chapters · /W4 clean · CTest 8/8." />
@@ -197,16 +197,39 @@
   .pgroup .gdesc{color:var(--dim);font-size:12.5px;margin:-8px 0 14px}
 
   /* study path */
-  .path{display:grid;grid-template-columns:repeat(8,1fr);gap:10px;margin-top:6px}
+  .path{display:grid;grid-template-columns:repeat(9,1fr);gap:10px;margin-top:6px}
   .node{background:var(--panel);border:1px solid var(--border);border-radius:10px;
     padding:14px 10px;text-align:center;position:relative}
   .node .n{font-size:12px;color:var(--dim)}
   .node .t{font-size:12px;color:var(--fg);margin-top:5px;font-weight:600}
   .node.cap{border-color:var(--amber)} .node.cap .n{color:var(--amber)}
   .node.base{border-color:var(--green)} .node.base .n{color:var(--green)}
+  .node.core{border-color:var(--cyan)} .node.core .n{color:var(--cyan)}
   @media(max-width:980px){.path{grid-template-columns:repeat(4,1fr)}}
   @media(max-width:560px){.path{grid-template-columns:repeat(2,1fr)}}
   .path-note{color:var(--muted);font-size:13px;margin-top:18px}
+
+  /* dictionary */
+  .dict{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:6px}
+  @media(max-width:980px){.dict{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:620px){.dict{grid-template-columns:1fr}}
+  .dentry{background:var(--panel);border:1px solid var(--border);border-radius:10px;
+    padding:14px 14px 12px}
+  .dentry .dcat{color:var(--dim);font-size:10.5px;text-transform:uppercase;letter-spacing:1.2px}
+  .dentry .dterm{color:var(--cyan);font-weight:700;font-size:13.5px;margin:4px 0 6px}
+  .dentry p{color:var(--muted);font-size:12.5px;margin:0 0 8px;line-height:1.5}
+  .dentry code.sig{display:block;background:#0d1420;border:1px solid var(--border);
+    border-radius:6px;padding:6px 8px;font-size:11.5px;color:#c9d4e0;overflow-x:auto;white-space:pre}
+
+  /* interview follow-ups inside primer cards */
+  .pcard ol.fus{margin:10px 0 0;padding:10px 12px 2px;background:#0d1420;
+    border:1px dashed var(--border2);border-radius:8px;list-style:none}
+  .pcard ol.fus::before{content:"if they follow up…";display:block;color:var(--amber);
+    font-size:11px;letter-spacing:1.2px;text-transform:uppercase;margin-bottom:8px}
+  .pcard ol.fus li{font-size:12.5px;color:var(--muted);margin-bottom:9px;line-height:1.55}
+  .pcard ol.fus li b{color:var(--fg);font-weight:700}
+  .pcard ol.fus li i{color:var(--cyan2)}
+  .pcard ol.fus li pre{margin:8px 0 6px}
   .path-note b{color:var(--fg)}
 
   /* code + demo blocks */
@@ -251,6 +274,7 @@
     <div class="nav-links">
       <a href="#chapters">chapters</a>
       <a href="#primer">primer</a>
+      <a href="#dict">dictionary</a>
       <a href="#depth">in-depth</a>
       <a href="#path">study-path</a>
       <a href="#quickstart">quickstart</a>
@@ -269,7 +293,7 @@
       <div class="kicker">modern c++ · interview prep · study book</div>
       <h1><span class="grad">concepts</span>-in-<span class="cpp">C<span class="cpp">++</span></span></h1>
       <p class="tagline">
-        Eight self-contained chapters that teach C++20/23/26 <b>deeply</b> —
+        Nine self-contained chapters that teach C++20/23/26 <b>deeply</b> —
         every claim proven <b>at compile time</b> with <b>static_assert</b> and
         <b>at run time</b> with an always-on <b>DEMO_CHECK</b>. No external deps.
         Built, tested, and run on real hardware.
@@ -298,9 +322,9 @@
 
 <section class="wrap" id="stats">
   <div class="stats">
-    <div class="stat"><div class="v">8</div><div class="k">chapters</div></div>
-    <div class="stat"><div class="v g">16</div><div class="k">build targets</div></div>
-    <div class="stat"><div class="v g">8/8</div><div class="k">ctest passed</div></div>
+    <div class="stat"><div class="v">9</div><div class="k">chapters</div></div>
+    <div class="stat"><div class="v g">19</div><div class="k">build targets</div></div>
+    <div class="stat"><div class="v g">10/10</div><div class="k">ctest passed</div></div>
     <div class="stat"><div class="v a">0</div><div class="k">warnings (/W4)</div></div>
     <div class="stat"><div class="v">C++26</div><div class="k">/std:c++latest</div></div>
   </div>
@@ -342,6 +366,76 @@ int*  p = &amp;x;             // ok: x has identity
         only re-casts <code>x</code> (an lvalue) to an xvalue so a move ctor becomes eligible.
         And keeping <code>r</code>/<code>p</code>/<code>q</code> past the object's lifetime
         dangles; the compiler won't stop you.</div>
+      <ol class="fus">
+        <li><b>Q:</b> is the object itself an lvalue? <b>A:</b> no — the classification
+          belongs to <i>expressions</i>: the name <code>x</code> is an lvalue expression
+          denoting an object; the object has identity, it is not "an lvalue".</li>
+        <li><b>Q:</b> what other expressions are xvalues besides <code>std::move</code>?
+          <b>A:</b> any <code>static_cast&lt;T&amp;&amp;&gt;</code>, and member access on an
+          xvalue/rvalue object keeps the xvalue category — the object expression's category
+          carries through the <code>.</code> operator:
+          <pre><code>struct S { int m; };
+S&amp;&amp; f();            // f() is an xvalue
+void sink(int&amp;);     // lvalue overload
+void sink(int&amp;&amp;);   // xvalue overload
+S s;
+sink(s.m);           // s.m   is an lvalue  -&gt; sink(int&amp;)
+sink(f().m);         // f().m is an xvalue -&gt; sink(int&amp;&amp;)</code></pre>
+          but "keeps the xvalue" is not "you may assign to it": the left operand of the
+          built-in <code>=</code> must be a modifiable <i>lvalue</i>, so
+          <code>f().m = 1;</code> is ill-formed — an xvalue member binds to
+          <code>T&amp;&amp;</code>, it cannot be overwritten.</li>
+        <li><b>Q:</b> can a prvalue bind to <code>const T&amp;</code>? <b>A:</b> yes — the
+          temporary is materialized and its lifetime extended to the reference's; that is
+          how <code>void f(const T&amp;)</code> accepts <code>f(42)</code>.</li>
+      </ol>
+    </div>
+    <div class="pcard">
+      <div class="term">type deduction &amp; reference binding</div>
+      <ol class="steps">
+        <li><b>Reference binding</b> is fixed by the reference's type, not the argument's:
+          <code>T&amp;</code> binds lvalues of type T only; <code>const T&amp;</code> binds
+          lvalues and rvalues (and extends a bound temporary's lifetime);
+          <code>T&amp;&amp;</code> binds rvalues only.</li>
+        <li><b>Reference collapsing</b> decides what reference-to-reference becomes:
+          <code>&amp; &amp;</code>, <code>&amp; &amp;&amp;</code>, <code>&amp;&amp; &amp;</code>
+          all collapse to <code>&amp;</code>; only <code>&amp;&amp; &amp;&amp;</code> stays
+          <code>&amp;&amp;</code> — that is why a forwarding reference bound to an lvalue
+          becomes an lvalue reference.</li>
+        <li><b><code>auto</code> is template deduction in disguise:</b> <code>auto</code> ≡
+          by-value parameter, <code>auto&amp;</code> ≡ <code>T&amp;</code>,
+          <code>const auto&amp;</code> ≡ <code>const T&amp;</code>, <code>auto&amp;&amp;</code>
+          ≡ forwarding reference. Same rules, same failures.</li>
+        <li><b>Template deduction cases</b> (verified on MSVC 14.44): by-value
+          <code>f(T)</code> strips top-level const — <code>f(ci)</code> deduces
+          <code>T = int</code>; <code>g(const T&amp;)</code> deduces <code>T = int</code> from
+          const and non-const lvalues alike; forwarding <code>h(T&amp;&amp;)</code> deduces
+          <code>T = int&amp;</code> from an lvalue, <code>T = int</code> from an rvalue;
+          <code>k(T&amp;)</code> plus an rvalue is a hard compile error; arrays decay —
+          <code>f(arr)</code> deduces <code>T = int*</code>.</li>
+      </ol>
+      <pre><code>template&lt;class T&gt; void f(T);        f(ci);  // T = int   (const stripped)
+template&lt;class T&gt; void g(const T&amp;); g(ci);  // T = int
+template&lt;class T&gt; void h(T&amp;&amp;);     h(i);   // T = int&amp; (collapses)
+                                   h(1);   // T = int
+template&lt;class T&gt; void k(T&amp;);      k(1);   // ERROR: lvalue ref, rvalue arg</code></pre>
+      <div class="cost"><b>Cost / pitfall:</b> <code>auto&amp; r = make();</code> does not
+        compile (an lvalue ref cannot bind a prvalue), and <code>auto x = v;</code> silently
+        copies — deduction picks the type, you don't get a vote.</div>
+      <ol class="fus">
+        <li><b>Q:</b> difference between <code>decltype(x)</code> and
+          <code>decltype((x))</code>? <b>A:</b> the first gives the declared type
+          <code>T</code>; the extra parentheses make the expression a named lvalue, so the
+          second gives <code>T&amp;</code> (<code>const T&amp;</code> for a const name).</li>
+        <li><b>Q:</b> why does <code>auto&amp; r = make();</code> fail but
+          <code>auto&amp;&amp; rr = make();</code> compile? <b>A:</b> <code>auto&amp;</code>
+          is <code>T&amp;</code> — an lvalue ref cannot bind a prvalue; <code>auto&amp;&amp;</code>
+          deduces <code>T = U</code>, which collapses to <code>U&amp;&amp;</code> and binds.</li>
+        <li><b>Q:</b> what does <code>f(T&amp;&amp;)</code> deduce from a string literal?
+          <b>A:</b> the literal is an lvalue array, so <code>T</code> deduces as
+          <code>const char (&amp;)[N]</code> — an lvalue ref to the array; that is how the
+          ch04 constructor sees <code>N</code>.</li>
+      </ol>
     </div>
     <div class="pcard">
       <div class="term">the rule of five</div>
@@ -361,6 +455,17 @@ int*  p = &amp;x;             // ok: x has identity
 };</code></pre>
       <div class="cost"><b>Cost / pitfall:</b> declare only a destructor and you lose the move
         ops — your "fast" type silently becomes copy-only, or worse, double-frees.</div>
+      <ol class="fus">
+        <li><b>Q:</b> what exactly does declaring a destructor suppress? <b>A:</b> the
+          implicit <i>move</i> ctor/assign are not generated (the copy pair still is, but
+          deprecated); declaring any copy/move operation suppresses the rest per the table.</li>
+        <li><b>Q:</b> rule of zero vs three vs five? <b>A:</b> zero: own only RAII members,
+          write nothing; three/five: manage raw resources, write the matching set. A custom
+          destructor plus implicit moves is the classic half-written class.</li>
+        <li><b>Q:</b> can a type be copyable but not movable? <b>A:</b> yes — a reference or
+          const member deletes the move ops (a reference cannot be reseated) while the copy
+          pair remains available.</li>
+      </ol>
     </div>
     <div class="pcard">
       <div class="term">move semantics &amp; perfect forwarding</div>
@@ -384,6 +489,19 @@ void wrap(T&amp;&amp; arg) {
 }</code></pre>
       <div class="cost"><b>Cost / pitfall:</b> <code>std::move</code> never moves — it only casts.
         Moving from a value you still use leaves it in a valid-but-unspecified state.</div>
+      <ol class="fus">
+        <li><b>Q:</b> what is wrong with <code>return std::move(local);</code>? <b>A:</b> it
+          kills NRVO — a guaranteed elision becomes an explicit move, or a copy when no move
+          ctor exists; the local is already an xvalue at the return point, so
+          <code>return local;</code> is what you want.</li>
+        <li><b>Q:</b> why must a move ctor be <code>noexcept</code> for
+          <code>vector</code>? <b>A:</b> reallocation must preserve the strong guarantee;
+          <code>move_if_noexcept</code> copies unless the move cannot throw, so a throwing
+          move cannot destroy the old contents.</li>
+        <li><b>Q:</b> can you move from a const object? <b>A:</b> no — <code>std::move(cx)</code>
+          yields <code>const T&amp;&amp;</code>, which binds only to <code>const T&amp;&amp;</code>
+          params; nothing can steal from it, so overload resolution falls back to copy.</li>
+      </ol>
     </div>
     <div class="pcard">
       <div class="term">templates &amp; two-phase lookup</div>
@@ -403,6 +521,20 @@ p.template get&lt;int&gt;();   // 'template' disambiguator
 auto f()-&gt;decltype(auto);// trailing return type</code></pre>
       <div class="cost"><b>Cost / pitfall:</b> errors surface deep inside instantiation — walls
         of template noise. That pain is exactly what concepts (next group) remove.</div>
+      <ol class="fus">
+        <li><b>Q:</b> why is <code>p.template get&lt;int&gt;()</code> spelled that way?
+          <b>A:</b> the parser reads <code>&lt;</code> as less-than unless told otherwise;
+          <code>template</code> after <code>p.</code> declares <code>get</code> a template-id
+          so <code>&lt;int&gt;</code> parses as template arguments.</li>
+        <li><b>Q:</b> why do dependent return types need a trailing return type? <b>A:</b> at
+          the definition point the return type mentions <code>T</code> and cannot be written
+          before the parameter list is parsed; <code>-&gt; decltype(auto)</code> or
+          <code>-&gt; T</code> defers it to instantiation.</li>
+        <li><b>Q:</b> what is ADL and when does it bite? <b>A:</b> argument-dependent lookup
+          adds the namespaces of class-type arguments to unqualified call lookup; it is why
+          <code>operator&lt;&lt;</code> for your type is found — and why unqualified calls
+          can resolve somewhere unexpected.</li>
+      </ol>
     </div>
     <div class="pcard">
       <div class="term">constexpr vs. consteval vs. constinit</div>
@@ -420,6 +552,18 @@ consteval  int g(){return 6*7;}  // must be compile-time
 constinit  int h = f();          // static-initialized</code></pre>
       <div class="cost"><b>Cost / pitfall:</b> a <code>consteval</code> call with a runtime
         argument is a hard error, not a fallback — pick it only when the value truly is fixed.</div>
+      <ol class="fus">
+        <li><b>Q:</b> can a <code>constexpr</code> function run at runtime? <b>A:</b> yes —
+          <code>constexpr</code> is a <i>permission</i>, not a command: the function may be
+          evaluated at compile time, but a call with runtime arguments simply executes normally.</li>
+        <li><b>Q:</b> when is <code>constinit</code> the right tool? <b>A:</b> to fix the static
+          initialization-order fiasco: a <code>constinit</code> variable is statically
+          initialized before any dynamic initialization, so no other translation unit can
+          observe it half-built — but it is <i>not</i> const and may be mutated afterwards.</li>
+        <li><b>Q:</b> <code>constinit</code> vs <code>const</code>? <b>A:</b> <code>const</code>
+          forbids mutation after initialization; <code>constinit</code> only guarantees the
+          initialization happens at compile time. Orthogonal guarantees.</li>
+      </ol>
     </div>
       </div>
     </div>
@@ -452,6 +596,24 @@ double* pd = &amp;d;                          // ok: pd denotes d, d is alive</c
       <div class="cost"><b>Cost / pitfall:</b> the optimizer is entitled to assume the object
         model holds, so UB-compiling code can pass Debug and misbehave in Release (or
         vice versa) — "it ran" is not evidence.</div>
+      <ol class="fus">
+        <li><b>Q:</b> UB vs "unspecified behavior"? <b>A:</b> UB: the standard imposes <i>no</i>
+          requirement — anything may happen, including silent miscompilation. Unspecified: the
+          implementation may choose among <i>defined</i> alternatives (e.g. evaluation order of
+          <code>&amp;&amp;</code> operands); every choice is safe.</li>
+        <li><b>Q:</b> which lvalues may legally read a <code>double</code>'s storage? <b>A:</b>
+          lvalues of a compatible type (<code>double</code>, <code>const double</code>,
+          <code>double&amp;</code>, …) plus <code>char</code>/<code>unsigned char</code>/<code>std::byte</code>,
+          which may alias anything. A <code>float</code> lvalue is NOT compatible.</li>
+        <li><b>Q:</b> why does the optimizer get to assume strict aliasing? <b>A:</b> because then
+          it may keep values in registers and skip reloads between accesses — code that violates
+          aliasing breaks that assumption, which is exactly why Debug passes and Release breaks.</li>
+        <li><b>Q:</b> how does <code>std::bit_cast</code> differ from <code>reinterpret_cast</code>?
+          <b>A:</b> <code>bit_cast</code> copies the bit pattern as a <i>value</i> into a same-size
+          trivially-copyable target — no pointer, no aliasing involved, fully defined;
+          <code>reinterpret_cast</code> reinterprets the storage through a pointer and is UB where
+          aliasing rules forbid it.</li>
+      </ol>
     </div>
     <div class="pcard">
       <div class="term">virtual functions &amp; the vtable</div>
@@ -473,6 +635,18 @@ double* pd = &amp;d;                          // ok: pd denotes d, d is alive</c
 Base* b = new Circle;  // b-&gt;draw() -&gt; Circle::draw</code></pre>
       <div class="cost"><b>Cost / pitfall:</b> one indirection + 8 bytes/object; and a base
         <b>without</b> a virtual destructor leaks when deleted through the base pointer.</div>
+      <ol class="fus">
+        <li><b>Q:</b> what is the actual cost of a virtual call? <b>A:</b> load the vptr, index
+          the vtable, indirect-call — the indirection defeats most inlining and can miss the
+          branch predictor; small per call, but it compounds in hot loops.</li>
+        <li><b>Q:</b> what happens if a constructor or destructor calls a virtual member?
+          <b>A:</b> dispatch resolves to the class <i>currently being constructed/destroyed</i> —
+          the vptr is the current class's, so a derived override is never reached. Calling a
+          pure virtual there is UB.</li>
+        <li><b>Q:</b> can you get polymorphism without a vtable? <b>A:</b> yes — CRTP (compile-time
+          dispatch), or <code>std::variant</code> + <code>std::visit</code> for a closed set of
+          types: both resolve statically, at the cost of losing runtime heterogeneity.</li>
+      </ol>
     </div>
     <div class="pcard">
       <div class="term">CRTP &amp; static polymorphism</div>
@@ -490,6 +664,18 @@ struct Base { void iface(){ static_cast&lt;D*&gt;(this)-&gt;impl(); } };
 struct D : Base&lt;D&gt; { void impl(); };</code></pre>
       <div class="cost"><b>Cost / pitfall:</b> the base can't be stored polymorphically — you
         lose runtime heterogeneity, and the template is heavier to compile.</div>
+      <ol class="fus">
+        <li><b>Q:</b> why is CRTP called "static polymorphism"? <b>A:</b> the "virtual" call is
+          resolved by <code>static_cast&lt;D*&gt;(this)</code> at compile time — no vptr, no
+          vtable, no indirect call; the base knows the derived type from the template argument.</li>
+        <li><b>Q:</b> what breaks if a derived class forgets <code>: Base&lt;D&gt;</code>?
+          <b>A:</b> the <code>static_cast&lt;D*&gt;(this)</code> inside <code>Base</code> is
+          invalid (D is not derived from Base) — a confusing error deep in the template, the
+          classic CRTP footgun.</li>
+        <li><b>Q:</b> when do you pick CRTP over virtual functions? <b>A:</b> CRTP for mixins,
+          hooks, and zero-overhead interfaces where the type set is known at compile time;
+          virtual when you need runtime heterogeneity (a container of mixed types).</li>
+      </ol>
     </div>
     <div class="pcard">
       <div class="term">type erasure</div>
@@ -509,6 +695,19 @@ std::any a = 3.14;              // type stored, erased
 int v = any_cast&lt;int&gt;(a);       // must match</code></pre>
       <div class="cost"><b>Cost / pitfall:</b> costs an allocation + an indirect call, and a
         wrong <code>any_cast</code> throws (or returns null) at runtime, not compile time.</div>
+      <ol class="fus">
+        <li><b>Q:</b> type erasure vs inheritance-based polymorphism? <b>A:</b> inheritance needs
+          a shared base known at compile time and couples interface to hierarchy; type erasure
+          stores the concrete type in a buffer behind function pointers — no shared base, the
+          interface is independent of the stored types.</li>
+        <li><b>Q:</b> why does <code>std::function</code> sometimes allocate? <b>A:</b> its storage
+          must hold a callable of arbitrary size; large callables heap-allocate. (Implementations
+          often add a small-buffer optimization, but the standard does not require one.)</li>
+        <li><b>Q:</b> <code>std::any</code> vs <code>std::variant</code>? <b>A:</b> <code>any</code>:
+          open set, runtime type check via <code>any_cast</code>, throws on mismatch.
+          <code>variant</code>: closed set known at compile time, type-safe <code>visit</code>,
+          no exceptions — prefer <code>variant</code> when the type set is finite.</li>
+      </ol>
     </div>
       </div>
     </div>
@@ -534,6 +733,20 @@ std::unordered_map&lt;K,V&gt; m;  // m[k] O(1) avg
 std::map&lt;K,V&gt; ord;    // ord[k] O(log n), sorted</code></pre>
       <div class="cost"><b>Cost / pitfall:</b> <code>vector&lt;bool&gt;</code> isn't bit-packed,
         and <code>unordered_*</code> has worst-case O(n) — knowing the trade is the point.</div>
+      <ol class="fus">
+        <li><b>Q:</b> why is <code>push_back</code> amortised-O(1) but not worst-case-O(1)?
+          <b>A:</b> growing reallocates and move/copies every element — that one operation is
+          O(n), but it happens geometrically less often, so the average cost per push is O(1);
+          a single push can still be O(n).</li>
+        <li><b>Q:</b> when does <code>unordered_map</code> degrade to O(n)? <b>A:</b> worst case —
+          all keys collide into one bucket (adversarial or poor hash), or repeated rehashing as it
+          grows; <code>std::hash</code> is not designed to be collision-resistant.</li>
+        <li><b>Q:</b> why does <code>vector</code> invalidate iterators on <code>push_back</code>
+          but <code>unordered_map</code> keeps references valid across a rehash? <b>A:</b> vector
+          moves elements into a new buffer, so every reference/iterator into the old buffer dangles;
+          unordered_map keeps nodes (each element separately allocated), so references stay valid —
+          only iterators (bucket order) change.</li>
+      </ol>
     </div>
     <div class="pcard">
       <div class="term">smart pointers</div>
@@ -554,6 +767,20 @@ std::shared_ptr&lt;Widget&gt; s = std::move(p);  // now shared
 std::weak_ptr&lt;Widget&gt; w = s;            // observe, no own</code></pre>
       <div class="cost"><b>Cost / pitfall:</b> <code>shared_ptr</code>'s refcount is <b>atomic</b>
         — real cost. Cyclic <code>shared_ptr</code>s leak; break them with <code>weak_ptr</code>.</div>
+      <ol class="fus">
+        <li><b>Q:</b> what is <code>shared_ptr</code>'s overhead over <code>unique_ptr</code>?
+          <b>A:</b> an atomic refcount pair (the control block) — every copy/destroy is a locked
+          read-modify-write; <code>make_shared</code> fuses the allocations, but the control block
+          keeps the object alive as long as any <code>weak_ptr</code> exists.</li>
+        <li><b>Q:</b> <code>make_shared</code> vs <code>shared_ptr(new T)</code>? <b>A:</b>
+          <code>make_shared</code> allocates control block + object in one allocation (exception-safe,
+          memory-tight); <code>shared_ptr(new T)</code> does two allocations and can leak if an
+          exception fires between <code>new</code> and the ownership transfer.</li>
+        <li><b>Q:</b> when does <code>weak_ptr::lock()</code> fail? <b>A:</b> when <code>use_count</code>
+          has hit 0 (object already destroyed) — <code>lock()</code> returns an empty
+          <code>shared_ptr</code>; there is a race window between <code>use_count()==0</code> and
+          <code>lock()</code>, so always <code>lock()</code>, never check <code>use_count</code>.</li>
+      </ol>
     </div>
     <div class="pcard">
       <div class="term">algorithms over loops</div>
@@ -572,6 +799,17 @@ std::stable_sort(v.begin(), v.end());
 auto ev = v | std::views::filter(is_even);  // lazy</code></pre>
       <div class="cost"><b>Cost / pitfall:</b> algorithms demand valid iterator ranges — an
         invalidated iterator (e.g. after <code>push_back</code>) is UB, not a graceful error.</div>
+      <ol class="fus">
+        <li><b>Q:</b> what iterator-category requirements do the algorithms impose? <b>A:</b>
+          <code>std::sort</code> needs random-access iterators; <code>std::stable_sort</code> needs
+          bidirectional; <code>std::find</code>/<code>for_each</code> only need input iterators.</li>
+        <li><b>Q:</b> why <code>std::sort</code> over <code>qsort</code>? <b>A:</b> type-safe,
+          comparator-aware, no <code>void*</code> casts, no per-comparison function-pointer callback
+          (a template comparator inlines), and no UB-prone C interface.</li>
+        <li><b>Q:</b> what does "amortised" NOT cover for <code>vector</code>? <b>A:</b> middle
+          <code>insert</code>/<code>erase</code> are worst-case-O(n) (they shift elements) with no
+          amortisation — only <code>push_back</code> amortises, because growth is geometric.</li>
+      </ol>
     </div>
     <div class="pcard">
       <div class="term">string_view &amp; span</div>
@@ -591,6 +829,19 @@ std::span&lt;int&gt; sp(v);           // window over v
 log("literal");                 // view into rodata</code></pre>
       <div class="cost"><b>Cost / pitfall:</b> a view <b>must not outlive</b> its source — a
         <code>string_view</code> to a dead temporary is the classic dangling read.</div>
+      <ol class="fus">
+        <li><b>Q:</b> what is the classic <code>string_view</code> dangling trap? <b>A:</b> building
+          a view from a temporary <code>std::string</code> (e.g. returning a
+          <code>string_view</code> of a local string) — the view does not extend the temporary's
+          lifetime, so it dangles the moment the temporary dies.</li>
+        <li><b>Q:</b> can a <code>string_view</code> be built from a non-null-terminated buffer?
+          <b>A:</b> yes — from <code>(ptr, len)</code> or from a <code>std::string</code>; unlike C
+          strings, no NUL terminator is required.</li>
+        <li><b>Q:</b> is there a <code>string_view</code> equivalent for non-contiguous ranges?
+          <b>A:</b> no — <code>span</code> requires contiguous storage; for a general range use the
+          range itself (a <code>begin</code>/<code>end</code> pair) — range-based algorithms accept
+          it directly.</li>
+      </ol>
     </div>
       </div>
     </div>
@@ -617,6 +868,19 @@ concept Addable = requires(T a, T b){ a + b; };
 template&lt;Addable T&gt; T sum(T a, T b){ return a+b; }</code></pre>
       <div class="cost"><b>Cost / pitfall:</b> over-constraining rejects valid uses; a concept
         that's too loose hides errors until deep inside an instantiation anyway.</div>
+      <ol class="fus">
+        <li><b>Q:</b> concepts vs SFINAE? <b>A:</b> SFINAE silently removes overloads on
+          substitution failure — the error surfaces elsewhere or the call just disappears; a concept
+          checks the constraint and gives one clear diagnostic at the call site, and concepts are
+          first-class (nameable, combinable, usable in abbreviated template parameters).</li>
+        <li><b>Q:</b> <code>template&lt;Addable T&gt;</code> vs
+          <code>template&lt;class T&gt; requires Addable&lt;T&gt;</code>? <b>A:</b> same meaning;
+          the requires-clause form is preferred when you stack several constraints or overload on
+          the same template name.</li>
+        <li><b>Q:</b> can you constrain a member function? <b>A:</b> yes — a requires-clause on the
+          member; C++23 adds concept-deduction-this for explicit object parameters, letting the
+          member's own type be constrained by a concept.</li>
+      </ol>
     </div>
     <div class="pcard">
       <div class="term">std::ranges</div>
@@ -635,6 +899,18 @@ template&lt;Addable T&gt; T sum(T a, T b){ return a+b; }</code></pre>
 auto out = sq | ranges::to&lt;std::vector&gt;;</code></pre>
       <div class="cost"><b>Cost / pitfall:</b> views are <b>non-owning</b> — a view over a dead
         container dangles; and lazy chains can hide O(n) work you didn't expect to run.</div>
+      <ol class="fus">
+        <li><b>Q:</b> difference between a range and a view? <b>A:</b> a range is anything with
+          <code>begin()</code>/<code>end()</code> (owning or not); a view is a lightweight,
+          non-owning range adaptor — the set of ranges that satisfy the <code>view</code> concept.</li>
+        <li><b>Q:</b> why are views lazy? <b>A:</b> each adaptor constructs a wrapper object and
+          elements flow through it on demand — no intermediate container is built, so composing
+          adapters is zero-cost until you consume the range.</li>
+        <li><b>Q:</b> what does <code>ranges::to</code> do that a vector constructor doesn't?
+          <b>A:</b> it materialises any range into a container through the generic container API;
+          the pipe form <code>ranges::to&lt;std::vector&gt;()</code> (C++23) inserts the whole
+          pipeline's elements in one call.</li>
+      </ol>
     </div>
     <div class="pcard">
       <div class="term">coroutines</div>
@@ -655,6 +931,20 @@ for(int x : seq()) { /* pulled lazily */ }</code></pre>
       <div class="cost"><b>Cost / pitfall:</b> each coroutine allocates a frame; awaitables and
         symmetric transfer are subtle, and a forgotten <code>co_await</code>/<code>resume</code>
         silently does nothing.</div>
+      <ol class="fus">
+        <li><b>Q:</b> what lives in a coroutine frame? <b>A:</b> the locals, parameters, the
+          suspension point, the awaitable's state, and the promise object — heap-allocated via
+          <code>operator new</code> (customisable), with its lifetime managed by the handle.</li>
+        <li><b>Q:</b> <code>co_await</code> vs <code>co_yield</code>? <b>A:</b> <code>co_await</code>
+          suspends until an awaited operation completes and receives a value (via the awaitable's
+          <code>await_ready</code>/<code>await_suspend</code>/<code>await_resume</code>);
+          <code>co_yield</code> hands a value to the caller and suspends — what generators use via
+          the promise's <code>yield_value</code>.</li>
+        <li><b>Q:</b> why does a coroutine need a promise object? <b>A:</b> the promise type
+          customises the frame's behaviour — <code>initial_suspend</code>, <code>final_suspend</code>,
+          <code>return_value</code>, <code>yield_value</code>, <code>await_transform</code> — the
+          framework hooks that turn the raw state machine into a generator or task.</li>
+      </ol>
     </div>
     <div class="pcard">
       <div class="term">consteval</div>
@@ -670,6 +960,17 @@ constexpr int y = square(7);   // computed at compile time
 // square(runtimeVal) -&gt; hard compile error</code></pre>
       <div class="cost"><b>Cost / pitfall:</b> heavy compile-time work bloats build time and can
         blow constexpr recursion/evaluation limits — you pay in the compiler, not the binary.</div>
+      <ol class="fus">
+        <li><b>Q:</b> <code>constexpr</code> vs <code>consteval</code>? <b>A:</b>
+          <code>constexpr</code> = allowed at compile time but may also run at runtime;
+          <code>consteval</code> = must be a constant expression, a runtime argument is a hard error.</li>
+        <li><b>Q:</b> what does <code>consteval</code> guarantee that <code>constexpr</code> doesn't?
+          <b>A:</b> that every call IS evaluated at compile time — so you can build compile-time
+          DSLs, parsers, and lookup tables where a runtime fallback would be dangerous or meaningless.</li>
+        <li><b>Q:</b> what limits compile-time evaluation? <b>A:</b> recursion depth and evaluation
+          step counts (e.g. MSVC's <code>/constexpr:depth</code>, <code>/constexpr:steps</code>);
+          exceeding them is a hard error, tunable via compiler flags.</li>
+      </ol>
     </div>
     <div class="pcard">
       <div class="term">std::expected&lt;T,E&gt;</div>
@@ -688,6 +989,19 @@ if(!parse) handle(parse.error());
 auto mapped = parse.and_then(validate);  // chains</code></pre>
       <div class="cost"><b>Cost / pitfall:</b> calling <code>*e</code>/<code>e.value()</code> on
         an error throws <code>bad_expected_access</code> — you must check first, or it bites.</div>
+      <ol class="fus">
+        <li><b>Q:</b> <code>expected</code> vs <code>optional</code>? <b>A:</b> <code>optional</code>
+          = value or nothing; <code>expected</code> = value or a typed error <code>E</code> — the
+          error carries information, forcing the caller to handle the <i>why</i>, not just the failure.</li>
+        <li><b>Q:</b> <code>e.value()</code> vs <code>*e</code>? <b>A:</b> <code>value()</code> throws
+          <code>bad_expected_access</code> in the error state; <code>operator*</code> is undefined
+          behaviour there (asserts in debug) — check <code>has_value()</code>/<code>operator bool</code>
+          first either way.</li>
+        <li><b>Q:</b> what monadic operations does <code>expected</code> offer? <b>A:</b>
+          <code>map</code>/<code>transform</code> (apply f to the value), <code>and_then</code>/<code>bind</code>
+          (chain an expected-returning function), <code>or_else</code> (recover from the error),
+          <code>value_or</code> (supply a default).</li>
+      </ol>
     </div>
     <div class="pcard">
       <div class="term">strong types (newtypes)</div>
@@ -706,6 +1020,17 @@ auto d = a_m + b_m;   // Meters + Meters only
 // Meters + Seconds  -&gt; compile error</code></pre>
       <div class="cost"><b>Cost / pitfall:</b> every operation needs manual plumbing (no implicit
         arithmetic), and forgetting an explicit conversion makes otherwise-fine code fail.</div>
+      <ol class="fus">
+        <li><b>Q:</b> what is the runtime cost of a newtype? <b>A:</b> none — an empty or
+          single-member struct is the same size as the scalar it wraps; every bit of safety is
+          compile-time.</li>
+        <li><b>Q:</b> how do you stop implicit conversions? <b>A:</b> make the constructor
+          <code>explicit</code>, expose a named accessor, and define operators only where they are
+          meaningful — never convert implicitly back to the underlying type.</li>
+        <li><b>Q:</b> newtype vs enum? <b>A:</b> a scoped <code>enum class</code> gives a distinct
+          type but carries no operations or data; a newtype wraps a value and can define the full
+          operator set — enums for fixed named constants, newtypes for quantities.</li>
+      </ol>
     </div>
     <div class="pcard">
       <div class="term">atomics &amp; memory order</div>
@@ -726,6 +1051,19 @@ if(flag.load(std::memory_order_acquire)==1)
   use(data);   // sees the store</code></pre>
       <div class="cost"><b>Cost / pitfall:</b> wrong ordering = heisenbugs that pass 99% of the
         time; <code>seq_cst</code> is safest but costs fences. Get the acquire/release pair right.</div>
+      <ol class="fus">
+        <li><b>Q:</b> <code>seq_cst</code> vs acquire/release? <b>A:</b> <code>seq_cst</code> imposes
+          a single total order across all seq_cst ops, so the classic store-load race is visible;
+          acquire/release gives pairwise synchronisation only — that store-load race is
+          <i>invisible</i> under acq/rel and only <code>seq_cst</code> (or a fence) prevents it.</li>
+        <li><b>Q:</b> when is <code>relaxed</code> enough? <b>A:</b> counters and statistics where
+          only the atomicity of the single operation matters and no neighbouring ordering is needed —
+          e.g. a <code>fetch_add</code> metrics counter.</li>
+        <li><b>Q:</b> how do memory orders cost differently on x86 vs ARM? <b>A:</b> x86 is TSO —
+          acquire loads and release stores are plain moves (nearly free), only <code>seq_cst</code>
+          stores need an <code>xchg</code>/fence; ARM is weakly ordered, so every order can cost a
+          fence.</li>
+      </ol>
     </div>
     <div class="pcard">
       <div class="term">RAII</div>
@@ -746,8 +1084,366 @@ if(flag.load(std::memory_order_acquire)==1)
 };</code></pre>
       <div class="cost"><b>Cost / pitfall:</b> a resource grabbed <b>after</b> the constructor can
         throw and leak; and a move that forgets to null the source double-releases.</div>
+      <ol class="fus">
+        <li><b>Q:</b> why is an RAII wrapper move-only and not copyable? <b>A:</b> copying would
+          double-unlock/double-free when both copies are destroyed — ownership must be unique, so the
+          copy ctor is deleted and a move transfers it.</li>
+        <li><b>Q:</b> what if the constructor throws after grabbing part of the resource? <b>A:</b>
+          destructors of already-constructed members run (releasing their resources), but a raw
+          resource grabbed before the throw point leaks unless handled — hence acquire-then-construct
+          and commit/rollback patterns.</li>
+        <li><b>Q:</b> is RAII enough for exception safety? <b>A:</b> it prevents <i>leaks</i>, but not
+          by itself the <i>strong</i> guarantee — for state consistency you still need commit/rollback
+          (copy-and-swap) so a mid-operation throw leaves the object as it was.</li>
+      </ol>
     </div>
       </div>
+    </div>
+  </div>
+</section>
+
+<section class="wrap" id="dict">
+  <div class="sec-head">
+    <div class="lbl">the dictionary</div>
+    <h2>Every important name, defined.</h2>
+    <p>The primer names a lot of standard entities and keywords. Here is each one: a
+       one-sentence definition and the signature to remember. Interviewers ask about
+       these by name — "what does <code>reinterpret_cast</code> actually do?" — so know
+       them cold.</p>
+  </div>
+  <div class="dict">
+    <div class="dentry">
+      <span class="dcat">cast</span>
+      <div class="dterm">reinterpret_cast&lt;T&gt;(v)</div>
+      <p>Reinterprets v's bits as a pointer/reference of type T with no conversion;
+         well-defined only where T may alias the source's storage, else UB. For punning
+         values, prefer std::bit_cast.</p>
+      <code class="sig">float f = *reinterpret_cast&lt;float*&gt;(&amp;d); // UB when d is double</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">cast</span>
+      <div class="dterm">static_cast&lt;T&gt;(v)</div>
+      <p>The compile-time cast for well-defined conversions: numeric conversions,
+         base&amp;&lt;-&gt;derived within a known hierarchy, void*-&gt;T. No runtime check;
+         you assert correctness.</p>
+      <code class="sig">Derived* d = static_cast&lt;Derived*&gt;(base);</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">cast</span>
+      <div class="dterm">dynamic_cast&lt;T&gt;(v)</div>
+      <p>Runtime-checked cast through polymorphic types via RTTI. Pointer form returns
+         nullptr on mismatch; reference form throws std::bad_cast. Costs a vtable walk.</p>
+      <code class="sig">Derived* d = dynamic_cast&lt;Derived*&gt;(base); // nullptr if not</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">cast</span>
+      <div class="dterm">const_cast&lt;T&gt;(v)</div>
+      <p>Adds or removes cv-qualifiers. Only legitimate use: casting away const from an
+         object that was never const; through a truly const object it is UB.</p>
+      <code class="sig">auto&amp; m = const_cast&lt;int&amp;&gt;(ci); // UB to write if ci const</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: function</span>
+      <div class="dterm">std::bit_cast&lt;T&gt;(v)</div>
+      <p>C++20: copies the bit pattern of a trivially-copyable source object into a
+         same-size target type. The defined alternative to reinterpret_cast for value puns.</p>
+      <code class="sig">int bits = std::bit_cast&lt;int&gt;(f); // same size, trivially copyable</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">constexpr</div>
+      <p>A permission: this function/object may be evaluated at compile time; a
+         constexpr function may also be called at runtime with runtime arguments.</p>
+      <code class="sig">constexpr int square(int x){ return x*x; }</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">consteval</div>
+      <p>C++20 "immediate function": every call MUST be a constant expression. A call
+         with runtime arguments is a hard error — no runtime fallback exists.</p>
+      <code class="sig">consteval int f(int);  // f(runtime_value) = compile error</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">constinit</div>
+      <p>C++20: guarantees a variable is initialized at compile time (static
+         initialization, fixing the static-init-order fiasco) but not that it stays
+         constant — it may be mutated later.</p>
+      <code class="sig">constinit int registry = make_registry();</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">virtual</div>
+      <p>Marks a member for dispatch through the object's vtable: the override chosen is
+         the dynamic type's, at runtime. A polymorphic base needs a virtual destructor.</p>
+      <code class="sig">virtual void draw() const = 0;  // pure -&gt; abstract class</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">mutable</div>
+      <p>A member declared mutable may be modified even inside a const member function
+         (caches, mutexes, counters). It exempts only that member.</p>
+      <code class="sig">struct C { mutable std::mutex m; };</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">volatile</div>
+      <p>Every read/write of the object is observable and not optimized away — for
+         memory-mapped hardware. NOT a threading primitive: no atomicity, no ordering.</p>
+      <code class="sig">volatile std::uint32_t* reg;  // hardware register, not a lock</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">noexcept</div>
+      <p>A promise the function will not throw; violating it calls std::terminate. It
+         also drives library decisions: vector moves on reallocation only if the move is
+         noexcept.</p>
+      <code class="sig">void f() noexcept;  // throw inside -&gt; terminate</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">static</div>
+      <p>Four meanings: (1) file-scope name with internal linkage; (2) function-local
+         variable with static storage; (3) class member shared by the class, not per
+         object; (4) never in a parameter list. It does not mean "fast".</p>
+      <code class="sig">static int count = 0;  // one per class, not per object</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">inline</div>
+      <p>An ODR relaxation: the function/variable may be defined in every translation
+         unit with identical definitions. Historically a "run fast" hint; since C++11
+         only the linkage meaning survives.</p>
+      <code class="sig">inline int helper(){ return 42; }  // header-safe definition</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">extern "C"</div>
+      <p>Gives the enclosed declarations C language linkage: no name mangling, so C
+         compilers and C ABIs can link them. The bridge to C libraries.</p>
+      <code class="sig">extern "C" void c_api();  // unmangled symbol</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">auto</div>
+      <p>Deduced type — template deduction in disguise: by-value parameter rules (strips
+         top-level const and refs, decays arrays). auto&amp; / const auto&amp; / auto&amp;&amp;
+         behave like T&amp; / const T&amp; / T&amp;&amp;.</p>
+      <code class="sig">auto x = v;   // copy   auto&amp; r = v;  // reference</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">decltype / decltype(auto)</div>
+      <p>Yields the type of an expression without evaluating it: decltype(x) is T,
+         decltype(x_ref) is T&amp;, decltype((x)) adds a reference. decltype(auto) preserves
+         exactly what the expression would yield.</p>
+      <code class="sig">decltype(x.f) g;  // type of member f, exactly</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: function</span>
+      <div class="dterm">std::move(x)</div>
+      <p>Defined as static_cast&lt;T&amp;&amp;&gt;(x): re-casts lvalue x to an xvalue so overload
+         resolution may pick a move ctor/assign. It moves nothing by itself.</p>
+      <code class="sig">v = std::move(other);  // other left valid-but-unspecified</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: function</span>
+      <div class="dterm">std::forward&lt;T&gt;(a)</div>
+      <p>Perfect forwarding in a template: returns a with exactly the value category it
+         arrived with — lvalues stay lvalues, rvalues stay rvalues — via the deduced T.</p>
+      <code class="sig">store(std::forward&lt;T&gt;(arg));</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: function</span>
+      <div class="dterm">std::move_if_noexcept(x)</div>
+      <p>Yields an xvalue only when the move ctor is noexcept; otherwise a const lvalue
+         (copy). Containers use it so a throwing move can't destroy the old contents.</p>
+      <code class="sig">std::move_if_noexcept&lt;T&gt;(x)  // move | copy, decided by noexcept</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::unique_ptr / make_unique</div>
+      <p>Exclusive ownership of a dynamic object: move-only, destroyed when the last
+         owner dies. One raw pointer at runtime — zero overhead over T*.</p>
+      <code class="sig">std::unique_ptr&lt;Widget&gt; p = std::make_unique&lt;Widget&gt;();</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::shared_ptr / make_shared</div>
+      <p>Shared ownership via an atomic refcount; the object dies with the last owner.
+         The count is atomic, so every copy/destroy is a real memory operation.</p>
+      <code class="sig">std::shared_ptr&lt;Widget&gt; s = std::make_shared&lt;Widget&gt;();</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::weak_ptr</div>
+      <p>Non-owning observer of a shared_ptr's object; lock() returns a shared_ptr only
+         if it is still alive. The standard cure for ownership cycles.</p>
+      <code class="sig">std::weak_ptr&lt;Widget&gt; w = s;  // observe, never own</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: function</span>
+      <div class="dterm">std::exchange(obj, new)</div>
+      <p>Returns the old value of obj and stores new into it, in one expression; the
+         source ends holding new.</p>
+      <code class="sig">auto old = std::exchange(h, nullptr);</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::vector</div>
+      <p>Contiguous dynamic array: O(1) random access, amortised O(1) push_back that
+         reallocates (invalidating every iterator/reference) when full. clear() keeps
+         capacity.</p>
+      <code class="sig">std::vector&lt;int&gt; v; v.push_back(1);</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::map</div>
+      <p>Red-black tree key-&gt;value: O(log n) insert/find/erase and elements stay sorted
+         by the comparator. Iterators survive insertion.</p>
+      <code class="sig">std::map&lt;K,V&gt; m; m[k] = v;  // ord[k] = O(log n)</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::unordered_map</div>
+      <p>Hash table: O(1) average lookup (worst case O(n)), no ordering. References stay
+         valid across a rehash; iterators do not.</p>
+      <code class="sig">std::unordered_map&lt;K,V&gt; m;  // m[k] = O(1) avg</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::string_view</div>
+      <p>Non-owning (pointer, length) window over character data; cheap to pass by
+         value. Must not outlive the data it views.</p>
+      <code class="sig">void log(std::string_view s);  // no copy of the text</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::span&lt;T&gt;</div>
+      <p>Non-owning window over a contiguous sequence of T — from a container, an array,
+         or pointer+length. The generic twin of string_view.</p>
+      <code class="sig">std::span&lt;int&gt; sp(v);  // window over v's elements</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: function</span>
+      <div class="dterm">views::filter / transform / take</div>
+      <p>Lazy views: each call builds an adaptor object describing a transformation;
+         nothing runs until the range is consumed. Chain them with |.</p>
+      <code class="sig">v | views::filter(f) | views::take(3)  // describes, runs nothing</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: function</span>
+      <div class="dterm">ranges::to&lt;C&gt;()</div>
+      <p>C++23: materialises a range or view into container C. In pipe position the
+         empty () is mandatory: to&lt;std::vector&gt;() inserts the pipeline's elements.</p>
+      <code class="sig">auto out = v | pipeline | ranges::to&lt;std::vector&gt;();</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: function</span>
+      <div class="dterm">std::sort</div>
+      <p>Unstable O(n log n) comparison sort over a random-access range; equal elements
+         may be reordered.</p>
+      <code class="sig">std::sort(v.begin(), v.end());</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: function</span>
+      <div class="dterm">std::stable_sort</div>
+      <p>Sorts while preserving the relative order of equal elements; may use extra
+         memory when it can't do so in place.</p>
+      <code class="sig">std::stable_sort(v.begin(), v.end());</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::expected&lt;T,E&gt;</div>
+      <p>Holds either a T or an E, never both: check has_value() before *e or e.value().
+         The value-or-why-not alternative to exceptions for expected failures.</p>
+      <code class="sig">std::expected&lt;int, Err&gt; e = parse(s);</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::unexpected(E)</div>
+      <p>The wrapper that puts an expected into its error state carrying E; returning
+         std::unexpected(err) is how a function signals failure.</p>
+      <code class="sig">return std::unexpected(err::syntax);</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::atomic&lt;T&gt;</div>
+      <p>An indivisible object whose operations are race-free without a mutex. The
+         memory-order argument decides what neighboring threads are guaranteed to see.</p>
+      <code class="sig">std::atomic&lt;int&gt; f{0}; f.store(1, std::memory_order_release);</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: orders</span>
+      <div class="dterm">relaxed / acquire / release / seq_cst</div>
+      <p>relaxed: only this atomic's own order. release+acquire: a release store publishes
+         all prior writes to whoever acquire-loads the same atomic. seq_cst: one global
+         order — the safe default, at fence cost.</p>
+      <code class="sig">data.store(42, release); // ... flag.store(1, release); load acquire sees 42</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::scoped_lock</div>
+      <p>RAII lock over one or more mutexes, acquired deadlock-free (lock-then-back-off).
+         The default choice whenever you lock more than one mutex.</p>
+      <code class="sig">std::scoped_lock lock(m1, m2);</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::lock_guard</div>
+      <p>The simplest RAII mutex guard: locks on construction, unlocks on destruction.
+         Not movable, no early unlock.</p>
+      <code class="sig">std::lock_guard&lt;std::mutex&gt; g(m);</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::unique_lock</div>
+      <p>Deferrable RAII guard: movable, supports early unlock() and re-lock(). It is the
+         mutex type condition_variable::wait requires.</p>
+      <code class="sig">std::unique_lock&lt;std::mutex&gt; u(m); u.unlock();</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::condition_variable</div>
+      <p>Blocks a thread on a mutex until another notifies. Always wait WITH a predicate:
+         spurious wakeups exist and a predicate-less wait can miss a notify.</p>
+      <code class="sig">cv.wait(u, [&amp;]{ return ready; });  // predicate, not if</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::jthread</div>
+      <p>A joining thread: its destructor requests stop and joins, so it can't be left
+         running. Carries a std::stop_token for cooperative cancellation.</p>
+      <code class="sig">std::jthread t(worker);  // dtor: request_stop + join</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::function</div>
+      <p>Type erasure for callables: stores any copyable callable of a matching signature
+         behind an indirect call. May allocate and never inlines; a template parameter
+         keeps inlining.</p>
+      <code class="sig">std::function&lt;int()&gt; f = []{ return 1; };</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::any / any_cast&lt;T&gt;</div>
+      <p>One type-erased value of any copy-constructible type; any_cast&lt;T&gt; recovers the
+         T or throws std::bad_any_cast when the stored type differs.</p>
+      <code class="sig">std::any a = 3.14; int i = std::any_cast&lt;int&gt;(a); // throws if wrong</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: function</span>
+      <div class="dterm">std::from_chars</div>
+      <p>Allocation-free numeric parsing from a character range into a number; returns a
+         {ptr, ec} result struct. Does not accept a leading '+' for integers.</p>
+      <code class="sig">auto [p, ec] = std::from_chars(b, e, out);</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::generator&lt;T&gt;</div>
+      <p>C++23 pull-based coroutine generator: co_yield hands out values lazily; the
+         range-for driver resumes it one value at a time.</p>
+      <code class="sig">std::generator&lt;int&gt; g(){ for(;;) co_yield i++; }</code>
     </div>
   </div>
 </section>
@@ -755,7 +1451,7 @@ if(flag.load(std::memory_order_acquire)==1)
 <section class="wrap" id="chapters">
   <div class="sec-head">
     <div class="lbl">the curriculum</div>
-    <h2>Eight chapters, one idea each — taught deeply.</h2>
+    <h2>Nine chapters, taught deeply — eight feature clusters plus the core language itself.</h2>
     <p>Each chapter is a standalone project: a motivating README, a header-only
        library, a self-checking demo, and a CTest target. Click through to read it on GitHub.</p>
   </div>
@@ -780,8 +1476,10 @@ if(flag.load(std::memory_order_acquire)==1)
   <div class="path" id="pathline"></div>
   <p class="path-note">
     Read in numeric order. <b>07 tinydb</b> is the <b>capstone</b> — it wears every earlier
-    concept at once. <b>08 RAII</b> is <b>foundational</b> (read it anytime). Short on time?
-    <b>05 expected</b> and <b>06 concurrency</b> are the highest-yield interview chapters.
+    concept at once. <b>08 RAII</b> is <b>foundational</b> (read it anytime). <b>09 core-cpp</b>
+    is the catch-all of language, object-model and STL details — dip into it whenever one of
+    its sections is your gap. Short on time? <b>05 expected</b> and <b>06 concurrency</b> are
+    the highest-yield interview chapters.
   </p>
 </section>
 
@@ -916,8 +1614,11 @@ const CHAPTERS = [
   {n:"08",dir:"08-resource-management",title:"resource-management",theme:"RAII & resource management",
    explain:"The discipline that answers 'how do you avoid leaking memory / handles / locks?': RAII — acquire in a constructor, release in a destructor — with move-only guards, measurable live counters, custom deleters, and locks treated as resources.",
    learn:["RAII","move-only semantics","unique_ptr custom deleters","shared_ptr / weak_ptr cycles","exception safety"]},
+   {n:"09",dir:"09-core-cpp",title:"core-cpp",theme:"Core C++: language, object model & STL",
+    explain:"The catch-all deep dive into the language itself: construction/destruction order, copy elision vs NRVO, noexcept moves, UB and bit_cast, casts and keywords, layout/alignment/padding, ODR and linking, lambdas and std::function, floating-point traps, STL internals, and exception-safety guarantees - every claim proven by static_assert or a runtime check.",
+    learn:["ctor/dtor order","NRVO & elision","move_if_noexcept","bit_cast & UB","layout/padding","ODR & linking","STL internals","exception safety"]},
 ];
-const PATH = ["01","02","03","04","05","06","07","08"];
+const PATH = ["01","02","03","04","05","06","07","08","09"];
 
 // ---- render chapters ----------------------------------------------------
 const cardsEl = document.getElementById('cards');
@@ -969,7 +1670,7 @@ CHAPTERS.forEach(loadChapter);
 const pathEl = document.getElementById('pathline');
 pathEl.innerHTML = PATH.map(n=>{
   const c = CHAPTERS.find(x=>x.n===n);
-  const cls = n==="07" ? "cap" : (n==="08" ? "base" : "");
+  const cls = n==="07" ? "cap" : (n==="08" ? "base" : (n==="09" ? "core" : ""));
   return `<div class="node ${cls}"><div class="n">${n}</div><div class="t">${c.title}</div></div>`;
 }).join('');
 
@@ -981,9 +1682,10 @@ const BOOT = [
   {o:true,  t:"01-concepts-geometry   02-ranges-stream      03-coroutines-scheduler"},
   {o:true,  t:"04-consteval-dsl       05-expected-strong-types"},
   {o:true,  t:"06-concurrency-lockfree  07-capstone-tinydb    08-resource-management"},
+  {o:true,  t:"09-core-cpp"},
   {p:true,  t:"cmake --build build --config Release && ctest"},
-  {o:true,  t:"[build] 16/16 targets · 0 errors · 0 warnings", cls:"out"},
-  {o:true,  t:"100% tests passed out of 8", cls:"ok"},
+  {o:true,  t:"[build] 19/19 targets · 0 errors · 0 warnings", cls:"out"},
+  {o:true,  t:"100% tests passed out of 10", cls:"ok"},
   {p:true,  t:"./build/Release/demo08.exe", },
   {o:true,  t:"demo08: all in-demo checks passed", cls:"ok"},
   {p:true,  t:"_", cursor:true},

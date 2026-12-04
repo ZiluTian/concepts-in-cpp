@@ -9,6 +9,10 @@
 **How to read this chapter:** each section is bite-sized — a plain-English explanation,
 a small snippet taken verbatim from the library, and a **Check:** question with the
 answer right after it. Don't scroll past a Check without answering it in your head.
+Every snippet below is a **complete program**: it compiles as shown (each fence starts
+with the compile line), the chapter's own lines are verbatim from `include/stream/views.hpp`
+and `main.cpp`, and the includes, macros, wrappers, and `main()` added to make a fence
+stand alone are marked as such with their provenance (standard library vs. this chapter).
 
 ---
 
@@ -22,6 +26,12 @@ is the whole idea behind ranges. This chapter tracks one example the whole way:
 `nums = {1 … 10}`.
 
 ```cpp
+// Compile & run (from the chapter root, MSVC):
+//   cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include <ranges>      // <- standard library: operator|, views::filter/transform/take
+#include <vector>      // <- standard library: std::vector
+#include <iostream>    // <- standard library: std::cout
+
 std::vector<int> nums{1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
 
 // --- 1) filter -> transform -> take, then OWN the result ----------------
@@ -29,6 +39,15 @@ auto pipeline = nums
     | std::ranges::views::filter([](int n) { return n % 2 == 0; })
     | std::ranges::views::transform([](int n) { return n * n; })
     | std::ranges::views::take(3);   // <- a description of work, not work
+
+int main() {
+    // Building `pipeline` computed nothing (§2.2 proves it with a counter);
+    // consuming it is what runs the stages:
+    for (int x : pipeline) std::cout << x << " ";
+    std::cout << "\n";
+    // expected output:
+    // 4 16 36
+}
 ```
 
 Reading the pipe piece by piece:
@@ -48,11 +67,35 @@ per-element work. The demo proves it with a side-effect counter — the transfor
 increments `work`, and `work` is still `0` before anyone iterates.
 
 ```cpp
-int work = 0;
-auto lazy = nums | std::ranges::views::transform([&](int n) { ++work; return n * 2; });
-std::cout << "7) before consumption, work done = " << work << "\n";
-DEMO_CHECK(work == 0);                                   // building the view is O(1)
-(void)stream::sum(lazy);                                 // consume
+// Compile & run (from the chapter root, MSVC):
+//   cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include "stream/views.hpp"   // <- chapter-defined: stream::sum (§2.11)
+#include <ranges>             // <- standard library: views::transform, operator|
+#include <vector>             // <- standard library: std::vector
+#include <iostream>           // <- standard library: std::cout
+#include <cstdio>             // <- standard library: std::fprintf
+#include <cstdlib>            // <- standard library: std::exit
+
+// <- chapter-defined, main.cpp — the demo's always-active checker (verbatim):
+namespace {
+[[noreturn]] void check_failed(const char* c) { std::fprintf(stderr, "DEMO CHECK FAILED: %s\n", c); std::exit(1); }
+}
+#define DEMO_CHECK(cond) do { if (!(cond)) check_failed(#cond); } while (0)
+
+int main() {
+    std::vector<int> nums{1, 2, 3, 4, 5, 6, 7, 8, 9, 10};   // <- the chapter's running example (§2.1)
+
+    int work = 0;
+    auto lazy = nums | std::ranges::views::transform([&](int n) { ++work; return n * 2; });
+    std::cout << "7) before consumption, work done = " << work << "\n";
+    DEMO_CHECK(work == 0);                                   // building the view is O(1)
+    (void)stream::sum(lazy);                                 // consume
+    std::cout << "   after consumption, work done = " << work << "\n";   // <- addition: main.cpp's next line
+    DEMO_CHECK(work == 10);                                  // <- addition: main.cpp's matching check
+    // expected output:
+    // 7) before consumption, work done = 0
+    //    after consumption, work done = 10
+}
 ```
 
 **Check:** why does `take(3)` never pay for the elements it discards? → *Lazy views are
@@ -67,11 +110,39 @@ view once and constructs a container `C` holding real elements — here a
 outlive the source range or be handed to code that demands a container.
 
 ```cpp
-auto owned = pipeline | std::ranges::to<std::vector>();   // materialize
-std::cout << "1) evens^2 take3 = ";
-for (int x : owned) std::cout << x << " ";
-std::cout << " (sum " << stream::sum(owned) << ")\n";
-DEMO_CHECK(owned.size() == 3 && owned[0] == 4 && owned[1] == 16 && owned[2] == 36);
+// Compile & run (from the chapter root, MSVC):
+//   cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include "stream/views.hpp"   // <- chapter-defined: stream::sum (§2.11)
+#include <ranges>             // <- standard library: views::filter/transform/take, ranges::to
+#include <vector>             // <- standard library: std::vector
+#include <iostream>           // <- standard library: std::cout
+#include <cstdio>             // <- standard library: std::fprintf
+#include <cstdlib>            // <- standard library: std::exit
+
+// <- chapter-defined, main.cpp — the demo's always-active checker (verbatim):
+namespace {
+[[noreturn]] void check_failed(const char* c) { std::fprintf(stderr, "DEMO CHECK FAILED: %s\n", c); std::exit(1); }
+}
+#define DEMO_CHECK(cond) do { if (!(cond)) check_failed(#cond); } while (0)
+
+int main() {
+    std::vector<int> nums{1, 2, 3, 4, 5, 6, 7, 8, 9, 10};   // <- the chapter's running example (§2.1)
+
+    // <- the §2.1 pipeline, rebuilt here so this fence stands alone:
+    auto pipeline = nums
+        | std::ranges::views::filter([](int n) { return n % 2 == 0; })
+        | std::ranges::views::transform([](int n) { return n * n; })
+        | std::ranges::views::take(3);
+
+    auto owned = pipeline | std::ranges::to<std::vector>();   // materialize
+    std::cout << "1) evens^2 take3 = ";
+    for (int x : owned) std::cout << x << " ";
+    std::cout << " (sum " << stream::sum(owned) << ")\n";
+    DEMO_CHECK(owned.size() == 3 && owned[0] == 4 && owned[1] == 16 && owned[2] == 36);
+    DEMO_CHECK(stream::sum(owned) == 56);                     // <- addition: main.cpp's matching check
+    // expected output:
+    // 1) evens^2 take3 = 4 16 36  (sum 56)
+}
 ```
 
 Reading `pipeline | std::ranges::to<std::vector>()` piece by piece:
@@ -92,12 +163,30 @@ pair, and adds them; `take(2)` keeps the output short. Note that zip truncates t
 shortest input — silent, well-defined behavior worth knowing before an interview.
 
 ```cpp
+// Compile & run (from the chapter root, MSVC):
+//   cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include "stream/views.hpp"   // <- chapter-defined: stream::sum (§2.11)
+#include <ranges>             // <- standard library: views::zip/transform/take, operator|
+#include <vector>             // <- standard library: std::vector
+#include <iostream>           // <- standard library: std::cout
+
+// <- chapter-defined, main.cpp — §2.4's two input ranges (verbatim):
+std::vector<int>    ids{10, 11, 12, 13, 14};
+std::vector<double> vals{1.5, 2.5, 3.5, 4.5, 5.5};
+
 auto zipped = std::ranges::views::zip(ids, vals)
            | std::ranges::views::transform([](auto&& pr) {
                  auto [id, val] = pr;
                  return double(id) + val;               // e.g. 10 + 1.5 = 11.5
              })
            | std::ranges::views::take(2);
+
+int main() {
+    // <- addition: consume the view (zip truncates to the shortest input):
+    std::cout << stream::sum(zipped) << "\n";
+    // expected output:
+    // 25        (10 + 1.5 + 11 + 2.5)
+}
 ```
 
 **Check:** why does `auto [id, val] = pr;` work if the zip view never stores pairs? → *
@@ -111,13 +200,37 @@ group may be shorter. Ten elements become four chunks: three full, one of size o
 Ranges handle the ragged tail for you; no index arithmetic, no leftover handling.
 
 ```cpp
-auto chunks = nums | std::ranges::views::chunk(3);
-std::size_t nchunks = 0; int first_sum = 0;
-for (auto ch : chunks) {                                  // ch is a prvalue view
-    if (nchunks == 0) first_sum = stream::sum(ch);
-    ++nchunks;
+// Compile & run (from the chapter root, MSVC):
+//   cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include "stream/views.hpp"   // <- chapter-defined: stream::sum (§2.11)
+#include <ranges>             // <- standard library: views::chunk, operator|
+#include <vector>             // <- standard library: std::vector
+#include <cstddef>            // <- standard library: std::size_t
+#include <iostream>           // <- standard library: std::cout
+#include <cstdio>             // <- standard library: std::fprintf
+#include <cstdlib>            // <- standard library: std::exit
+
+// <- chapter-defined, main.cpp — the demo's always-active checker (verbatim):
+namespace {
+[[noreturn]] void check_failed(const char* c) { std::fprintf(stderr, "DEMO CHECK FAILED: %s\n", c); std::exit(1); }
 }
-DEMO_CHECK(nchunks == 4 && first_sum == 6);              // [1,2,3],[4,5,6],[7,8,9],[10]
+#define DEMO_CHECK(cond) do { if (!(cond)) check_failed(#cond); } while (0)
+
+int main() {
+    std::vector<int> nums{1, 2, 3, 4, 5, 6, 7, 8, 9, 10};   // <- the chapter's running example (§2.1)
+
+    auto chunks = nums | std::ranges::views::chunk(3);
+    std::size_t nchunks = 0; int first_sum = 0;
+    for (auto ch : chunks) {                                  // ch is a prvalue view
+        if (nchunks == 0) first_sum = stream::sum(ch);
+        ++nchunks;
+    }
+    DEMO_CHECK(nchunks == 4 && first_sum == 6);              // [1,2,3],[4,5,6],[7,8,9],[10]
+    // <- addition: main.cpp's matching output line:
+    std::cout << "3) chunk(3): " << nchunks << " chunks, first-chunk sum = " << first_sum << "\n";
+    // expected output:
+    // 3) chunk(3): 4 chunks, first-chunk sum = 6
+}
 ```
 
 **Check:** what is `ch` inside the loop, and why does the comment call it a prvalue
@@ -133,11 +246,31 @@ into six ints — sum 21 — without copying a single element. It's the tool for
 flattening `vector<vector<T>>`-shaped data lazily.
 
 ```cpp
-std::vector<std::array<int, 3>> groups{{{1, 2, 3}, {4, 5, 6}}};
-auto joined = groups | std::ranges::views::join;
-std::cout << "4) join sum = " << stream::sum(joined)
-          << " (size " << stream::count(joined) << ")\n";
-DEMO_CHECK(stream::sum(joined) == 21 && stream::count(joined) == 6);
+// Compile & run (from the chapter root, MSVC):
+//   cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include "stream/views.hpp"   // <- chapter-defined: stream::sum, stream::count (§2.11)
+#include <ranges>             // <- standard library: views::join, operator|
+#include <vector>             // <- standard library: std::vector
+#include <array>              // <- standard library: std::array
+#include <iostream>           // <- standard library: std::cout
+#include <cstdio>             // <- standard library: std::fprintf
+#include <cstdlib>            // <- standard library: std::exit
+
+// <- chapter-defined, main.cpp — the demo's always-active checker (verbatim):
+namespace {
+[[noreturn]] void check_failed(const char* c) { std::fprintf(stderr, "DEMO CHECK FAILED: %s\n", c); std::exit(1); }
+}
+#define DEMO_CHECK(cond) do { if (!(cond)) check_failed(#cond); } while (0)
+
+int main() {
+    std::vector<std::array<int, 3>> groups{{{1, 2, 3}, {4, 5, 6}}};
+    auto joined = groups | std::ranges::views::join;
+    std::cout << "4) join sum = " << stream::sum(joined)
+              << " (size " << stream::count(joined) << ")\n";
+    DEMO_CHECK(stream::sum(joined) == 21 && stream::count(joined) == 6);
+    // expected output:
+    // 4) join sum = 21 (size 6)
+}
 ```
 
 **Check:** why does `stream::count(joined)` return 6 when `groups` has two elements? → *
@@ -153,11 +286,29 @@ be a first-class view it does exactly two things: it inherits `std::ranges::view
 counters — no element copying, O(1) to construct and copy.
 
 ```cpp
+// Compile & run (from the chapter root, MSVC — no chapter header needed here):
+//   cl /std:c++latest /W4 /EHsc fence.cpp
+#include <ranges>      // <- standard library: std::ranges::view_base
+#include <span>        // <- standard library: std::span
+#include <cstddef>     // <- standard library: std::size_t
+#include <type_traits> // <- standard library: std::is_base_of_v
+
+// <- chapter-defined, §2.7 — verbatim from include/stream/views.hpp (namespace stream):
 template<class T>
 class sliding_window_view : public std::ranges::view_base {  // <- this base is what makes it a view
     std::span<const T> base_;   // non-owning contiguous view of the source data
     std::size_t N_;             // window size (elements per window)
     std::size_t count_;         // number of windows = base_.size() - N + 1
+};   // <- addition: closing brace so this fence compiles standalone
+
+int main() {
+    // view_base is exactly what std::ranges::view's enable_view detects:
+    static_assert(std::is_base_of_v<std::ranges::view_base, sliding_window_view<int>>);
+    sliding_window_view<int> w{};   // <- construction stores no elements: O(1), borrowed only
+    (void)w;
+    // begin()/end() arrive in §2.9 — until then this is not yet a range, and
+    // that is the point of this section.
+}
 ```
 
 **Check:** why inherit `view_base` instead of just writing `begin()`/`end()`? → *
@@ -174,13 +325,45 @@ machinery. And it hand-writes `<=>`, because MSVC's defaulted spaceship is ambig
 multi-member structs (the same C2610/C2666 trap as chapter 01).
 
 ```cpp
-std::span<const T> operator*() const { return std::span<const T>(p + i, N); }
-const_iterator& operator++()      { ++i; return *this; }
-const_iterator  operator++(int)   { auto t = *this; ++i; return t; }
-bool operator==(const const_iterator& o) const { return i == o.i; }
-// MSVC: hand-write the spaceship; a defaulted <=> on a multi-member
-// struct can be ambiguous (see project 01).
-auto operator<=>(const const_iterator& o) const { return i <=> o.i; }
+// Compile & run (from the chapter root, MSVC — no chapter header needed here):
+//   cl /std:c++latest /W4 /EHsc fence.cpp
+#include <span>        // <- standard library: std::span
+#include <cstddef>     // <- standard library: std::size_t
+#include <iostream>    // <- standard library: std::cout
+
+// <- chapter-defined, §2.8 — the operator lines below are verbatim from
+//    include/stream/views.hpp (the real const_iterator is nested inside
+//    sliding_window_view<T>); here it stands alone with the three members it
+//    reads — also verbatim from the header:
+template<class T>
+struct const_iterator {
+    const T*    p = nullptr;
+    std::size_t i = 0;
+    std::size_t N = 0;
+
+    std::span<const T> operator*() const { return std::span<const T>(p + i, N); }
+    const_iterator& operator++()      { ++i; return *this; }
+    const_iterator  operator++(int)   { auto t = *this; ++i; return t; }
+    bool operator==(const const_iterator& o) const { return i == o.i; }
+    // MSVC: hand-write the spaceship; a defaulted <=> on a multi-member
+    // struct can be ambiguous (see project 01).
+    auto operator<=>(const const_iterator& o) const { return i <=> o.i; }
+};
+
+int main() {
+    const int src[5]{1, 2, 3, 4, 5};
+    const_iterator<int> it{src, 0, 3};       // window at src[0..2]
+    const auto first = *it;                  // <- dereference materializes the span
+    ++it;                                    // <- one integer increment
+    std::cout << "first window: ";
+    for (int v : first) std::cout << v << " ";
+    std::cout << "\nsecond window: ";
+    for (int v : *it) std::cout << v << " ";
+    std::cout << "\n";
+    // expected output:
+    // first window: 1 2 3
+    // second window: 2 3 4
+}
 ```
 
 About the final line, `auto operator<=>(const const_iterator& o) const { return i <=> o.i; }`:
@@ -199,9 +382,49 @@ type (so it's a `common_range`), and `size()` computes the window count arithmet
 *proves* the protocol with `static_assert`s: if any were false, the build dies.
 
 ```cpp
-const_iterator begin() const { return const_iterator{base_.data(), 0, N_}; }
-const_iterator end()   const { return const_iterator{base_.data(), count_, N_}; }
-std::size_t    size()  const { return count_; }
+// Compile & run (from the chapter root, MSVC — no chapter header needed here):
+//   cl /std:c++latest /W4 /EHsc fence.cpp
+#include <ranges>      // <- standard library: view_base, range/sized_range/common_range/view
+#include <span>        // <- standard library: std::span
+#include <concepts>    // <- standard library
+#include <cstddef>     // <- standard library: std::size_t, std::ptrdiff_t
+#include <iostream>    // <- standard library: std::cout
+
+// <- chapter-defined, §2.9 — the COMPLETE class, verbatim from
+//    include/stream/views.hpp (§2.7's state + §2.8's iterator + the members
+//    below; the header's namespace is stream):
+template<class T>
+class sliding_window_view : public std::ranges::view_base {
+    std::span<const T> base_;   // non-owning contiguous view of the source data
+    std::size_t N_;             // window size (elements per window)
+    std::size_t count_;         // number of windows = base_.size() - N + 1
+
+    // A forward iterator over the windows. Dereferencing returns a span of N
+    // consecutive source elements.
+    struct const_iterator {
+        using value_type      = std::span<const T>;
+        using difference_type = std::ptrdiff_t;
+
+        const T*    p = nullptr;
+        std::size_t i = 0;
+        std::size_t N = 0;
+
+        std::span<const T> operator*() const { return std::span<const T>(p + i, N); }
+        const_iterator& operator++()      { ++i; return *this; }
+        const_iterator  operator++(int)   { auto t = *this; ++i; return t; }
+        bool operator==(const const_iterator& o) const { return i == o.i; }
+        // MSVC: hand-write the spaceship; a defaulted <=> on a multi-member
+        // struct can be ambiguous (see project 01).
+        auto operator<=>(const const_iterator& o) const { return i <=> o.i; }
+    };
+
+public:
+    sliding_window_view(std::span<const T> b, std::size_t n)
+        : base_{b}, N_{n}, count_(b.size() >= n ? b.size() - n + 1 : 0) {}
+
+    const_iterator begin() const { return const_iterator{base_.data(), 0, N_}; }
+    const_iterator end()   const { return const_iterator{base_.data(), count_, N_}; }
+    std::size_t    size()  const { return count_; }
 };
 
 // PROVE the view protocol at compile time — at namespace scope, where the class
@@ -211,6 +434,16 @@ static_assert(std::ranges::sized_range<sliding_window_view<int>>);
 static_assert(std::ranges::common_range<sliding_window_view<int>>);
 static_assert(std::ranges::view<sliding_window_view<int>>);
 static_assert(std::ranges::view<sliding_window_view<double>>);
+
+int main() {
+    const int nums[6]{1, 2, 3, 4, 5, 6};
+    sliding_window_view<int> w{std::span<const int>{nums, 6}, 3};
+    std::cout << w.size() << " windows; first = ";
+    for (int v : *w.begin()) std::cout << v << " ";
+    std::cout << "\n";
+    // expected output:
+    // 4 windows; first = 1 2 3     (6 - 3 + 1 windows)
+}
 ```
 
 **Check:** why must the `static_assert`s live *outside* the class body? → *Inside, the
@@ -228,6 +461,14 @@ applies it to a range and returns the view. Forgetting the CRTP base is the #1 c
 view bug: the pipe's `|` silently SFINAEs out.
 
 ```cpp
+// Compile & run (from the chapter root, MSVC — no chapter header needed here):
+//   cl /std:c++latest /W4 /EHsc fence.cpp
+#include <ranges>      // <- standard library: std::ranges::range_adaptor_closure
+#include <cstddef>     // <- standard library: std::size_t
+#include <type_traits> // <- standard library: std::is_base_of_v
+#include <iostream>    // <- standard library: std::cout
+
+// <- chapter-defined, §2.10 — verbatim from include/stream/views.hpp (namespace stream):
 struct windows_factory : std::ranges::range_adaptor_closure<windows_factory> {  // <- the CRTP base makes `|` legal
     std::size_t n;
 
@@ -235,6 +476,16 @@ struct windows_factory : std::ranges::range_adaptor_closure<windows_factory> {  
     // AGGREGATE init would send `n` to the (empty) base subobject. The STL's
     // own closures (_Range_closure) do the same for this reason.
     constexpr explicit windows_factory(std::size_t n_) noexcept : n{n_} {}
+};   // <- addition: closing brace so this fence compiles standalone
+
+int main() {
+    static_assert(std::is_base_of_v<std::ranges::range_adaptor_closure<windows_factory>,
+                                      windows_factory>);
+    windows_factory f{3};                       // <- the user-declared ctor: n lands in the member
+    std::cout << "n = " << f.n << "\n";
+    // expected output:
+    // n = 3
+}
 ```
 
 **Check:** why does aggregate-init `windows_factory{n}` misbehave once the CRTP base is
@@ -253,12 +504,29 @@ guarantees iteration, so the same `sum` works on containers (`owned`) and views
 (`zipped`, `means`) alike.
 
 ```cpp
+// Compile & run (from the chapter root, MSVC — no chapter header needed here):
+//   cl /std:c++latest /W4 /EHsc fence.cpp
+#include <ranges>      // <- standard library: std::ranges::input_range, range_value_t, views::transform
+#include <vector>      // <- standard library: std::vector
+#include <iostream>    // <- standard library: std::cout
+
+// <- chapter-defined, §2.11 — verbatim from include/stream/views.hpp (namespace stream):
 template<std::ranges::input_range R>
 auto sum(const R& r) {   // <- weakest concept a fold needs: container OR view
     using Value = std::ranges::range_value_t<R>;
     Value acc{};
     for (const auto& e : r) acc += e;
     return acc;
+}
+
+int main() {
+    std::vector<int> v{1, 2, 3, 4, 5};
+    std::cout << "sum(container) = " << sum(v) << "\n";
+    auto doubled = v | std::ranges::views::transform([](int n) { return n * 2; });
+    std::cout << "sum(view)      = " << sum(doubled) << "\n";
+    // expected output:
+    // sum(container) = 15
+    // sum(view)      = 30
 }
 ```
 

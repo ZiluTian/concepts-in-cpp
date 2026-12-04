@@ -24,12 +24,45 @@ data, atomics plus memory orders do the same work with no lock at all. The demo'
 producer shares the queue with the consumer thread without touching a mutex:
 
 ```cpp
-std::thread producer([&] {
-    for (int i = 1; i <= total; ++i) {
-        while (!q.try_push(i)) { std::this_thread::yield(); }
+#include "spsc/spsc.hpp"   // <- chapter header (compile with -I include); provides spsc_queue
+#include <atomic>          // <- std::atomic (producer_done)
+#include <thread>          // <- std::thread, std::this_thread::yield
+#include <cstdio>          // <- std::printf
+
+using namespace conc;   // <- the chapter's names live in namespace conc
+
+int main() {
+    // Surrounding declarations are verbatim from main.cpp (S2), with the demo's own total:
+    constexpr int total = 100000;
+    spsc_queue<int, 1024> q;
+    std::atomic<bool> producer_done{false};
+    long long sum = 0;
+
+    // --- the snippet (verbatim from the chapter) ---
+    std::thread producer([&] {
+        for (int i = 1; i <= total; ++i) {
+            while (!q.try_push(i)) { std::this_thread::yield(); }
+        }
+        producer_done.store(true, std::memory_order_release);  // <- shared flag: atomic + published
+    });
+
+    // The consumer half of S2 (main.cpp): pop until every item is consumed.
+    int consumed = 0;
+    int v = 0;
+    while (consumed < total) {
+        if (q.try_pop(v)) {
+            sum += v;
+            ++consumed;
+        } else {
+            std::this_thread::yield();
+        }
     }
-    producer_done.store(true, std::memory_order_release);  // <- shared flag: atomic + published
-});
+    producer.join();
+
+    std::printf("producer_done=%d; sum=%lld (expected %lld)\n",
+                (int)producer_done.load(), sum, (long long)total * (total + 1) / 2);
+    // prints: producer_done=1; sum=5000050000 (expected 5000050000)
+}
 ```
 
 Reading that snippet piece by part:
@@ -53,11 +86,36 @@ and vice versa. What must be atomic are the *counters*, because those are the wo
 threads read and write — and their atomicity is what makes the guarantee checkable.
 
 ```cpp
-static_assert(N >= 2 && (N & (N - 1)) == 0, "N must be a power of two, >= 2");
+#include <array>      // <- std::array (payload)
+#include <atomic>     // <- std::atomic (the two counters)
+#include <cstddef>    // <- std::size_t
+#include <optional>   // <- std::optional (payload element)
+#include <utility>    // <- std::move (used by try_push/try_pop, §6.3/§6.5)
+#include <cstdio>     // <- std::printf
 
-std::array<std::optional<T>, N> buf_;            // <- plain payload: NOT atomic
-std::atomic<std::size_t> head_{0};   // next slot the consumer reads
-std::atomic<std::size_t> tail_{0};   // next slot the producer writes
+// spsc_queue<T, N> is USER-DEFINED, not standard library: this chapter's lock-free
+// ring buffer. The members below are declared verbatim from include/spsc/spsc.hpp —
+// the ownership model's core: plain (non-atomic) payload, two atomic counters,
+// each with exactly one writer.
+template<class T, std::size_t N>
+class spsc_queue {
+    static_assert(N >= 2 && (N & (N - 1)) == 0, "N must be a power of two, >= 2");
+
+    std::array<std::optional<T>, N> buf_;            // <- plain payload: NOT atomic
+    std::atomic<std::size_t> head_{0};   // next slot the consumer reads
+    std::atomic<std::size_t> tail_{0};   // next slot the producer writes
+
+public:
+    static constexpr std::size_t capacity() noexcept { return N - 1; }
+    // try_push / try_pop are §6.3 / §6.5; not needed for this instantiation check.
+};
+
+int main() {
+    spsc_queue<int, 16> q;   // N = 16: power of two -> the static_assert above passes
+    std::printf("spsc_queue<int, 16> instantiated; capacity=%zu (N-1; buf_ slots are plain std::optional, not atomic)\n",
+                q.capacity());
+    // prints: spsc_queue<int, 16> instantiated; capacity=15 (N-1; buf_ slots are plain std::optional, not atomic)
+}
 ```
 
 **Check:** why is `buf_` a plain `std::array` instead of `std::atomic<std::optional<T>>`?
@@ -78,13 +136,41 @@ here needs it, so every operation states exactly what it needs and no more. (The
 are C++17-era on purpose; the C++20 in this chapter starts at §6.7 with `jthread`.)
 
 ```cpp
-bool try_push(T v) noexcept {
-    const std::size_t h = head_.load(std::memory_order_acquire);  // other's index <- ACQUIRE
-    const std::size_t t = tail_.load(std::memory_order_relaxed);  // own index      <- RELAXED
-    if (t - h == N - 1) return false;                   // full (N-1 in flight)
-    buf_[t & (N - 1)] = std::move(v);                 // write payload
-    tail_.store(t + 1, std::memory_order_release);    // PUBLISH the payload <- RELEASE
-    return true;
+#include <array>      // <- std::array (payload)
+#include <atomic>     // <- std::atomic (the counters)
+#include <cstddef>    // <- std::size_t
+#include <optional>   // <- std::optional (payload element)
+#include <utility>    // <- std::move (payload write)
+#include <cstdio>     // <- std::printf
+
+// spsc_queue<T, N> is USER-DEFINED (this chapter); members declared verbatim from
+// include/spsc/spsc.hpp. try_push below is the fence's verbatim code:
+template<class T, std::size_t N>
+class spsc_queue {
+    static_assert(N >= 2 && (N & (N - 1)) == 0, "N must be a power of two, >= 2");
+
+    std::array<std::optional<T>, N> buf_;
+    std::atomic<std::size_t> head_{0};
+    std::atomic<std::size_t> tail_{0};
+
+public:
+    // --- the snippet (verbatim from the chapter) ---
+    bool try_push(T v) noexcept {
+        const std::size_t h = head_.load(std::memory_order_acquire);  // other's index <- ACQUIRE
+        const std::size_t t = tail_.load(std::memory_order_relaxed);  // own index      <- RELAXED
+        if (t - h == N - 1) return false;                   // full (N-1 in flight)
+        buf_[t & (N - 1)] = std::move(v);                 // write payload
+        tail_.store(t + 1, std::memory_order_release);    // PUBLISH the payload <- RELEASE
+        return true;
+    }
+};
+
+int main() {
+    spsc_queue<int, 4> q;   // 4 slots => 3 usable (one slot sacrificed, §6.6)
+    int pushed = 0;
+    while (q.try_push(pushed + 1)) ++pushed;   // fill until the full test fires
+    std::printf("try_push into a 4-slot ring accepted %d items; the 4th push was refused (t - h == N - 1)\n", pushed);
+    // prints: try_push into a 4-slot ring accepted 3 items; the 4th push was refused (t - h == N - 1)
 }
 ```
 
@@ -108,19 +194,69 @@ the release-store, so every payload write happens-before every payload read — 
 *is* the synchronization, with no lock and no atomic on the payload itself.
 
 ```cpp
+#include <atomic>   // <- std::atomic (ready flag)
+#include <cstdio>   // <- std::printf
+
+// message is USER-DEFINED (this chapter), declared verbatim from include/spsc/spsc.hpp:
+struct message {
+    std::atomic<bool> ready{false};
+    int payload[4]{};          // written by the sender, read by the receiver
+};
+
+// --- the snippet (verbatim from the chapter) ---
 inline void send_message(message& m, int a, int b, int c, int d) {
     m.payload[0] = a; m.payload[1] = b; m.payload[2] = c; m.payload[3] = d;
     m.ready.store(true, std::memory_order_release);   // publishes payload[]  <- PUBLISH
 }
+
+int main() {
+    message m;
+    send_message(m, 11, 22, 33, 44);   // same-thread call here; the cross-thread receiver is §6.4b's recv_message
+    std::printf("after send_message: payload={%d,%d,%d,%d}; ready=%d (the release-store published all four writes)\n",
+                m.payload[0], m.payload[1], m.payload[2], m.payload[3], (int)m.ready.load());
+    // prints: after send_message: payload={11,22,33,44}; ready=1 (the release-store published all four writes)
+}
 ```
 
 ```cpp
+#include <atomic>   // <- std::atomic (ready flag)
+#include <thread>   // <- std::thread (sender), std::this_thread::yield (receiver spin)
+#include <cstdio>   // <- std::printf
+
+// message is USER-DEFINED (this chapter), declared verbatim from include/spsc/spsc.hpp:
+struct message {
+    std::atomic<bool> ready{false};
+    int payload[4]{};          // written by the sender, read by the receiver
+};
+
+// send_message is the sender half (§6.4's first fence), verbatim from the header —
+// recv_message has nothing to order in until ready is published:
+inline void send_message(message& m, int a, int b, int c, int d) {
+    m.payload[0] = a; m.payload[1] = b; m.payload[2] = c; m.payload[3] = d;
+    m.ready.store(true, std::memory_order_release);   // publishes payload[]
+}
+
+// --- the snippet (verbatim from the chapter) ---
 inline bool recv_message(const message& m, int (&out)[4]) {
     while (!m.ready.load(std::memory_order_acquire)) {   // orders in payload[]  <- ORDER IN
         std::this_thread::yield();
     }
     for (int i = 0; i < 4; ++i) out[i] = m.payload[i];
     return true;
+}
+
+int main() {
+    // The S4 demo shape (main.cpp): a sender thread publishes, this thread receives.
+    message m;
+    std::thread sender([&] {
+        send_message(m, 11, 22, 33, 44);
+    });
+    int got[4] = {0, 0, 0, 0};
+    recv_message(m, got);
+    sender.join();
+    std::printf("recv_message got {%d,%d,%d,%d}; the acquire-load ordered in the release-published payload\n",
+                got[0], got[1], got[2], got[3]);
+    // prints: recv_message got {11,22,33,44}; the acquire-load ordered in the release-published payload
 }
 ```
 
@@ -148,14 +284,56 @@ why MPMC is the classic interview follow-up and SPSC the one lock-free shape tha
 trivially correct.
 
 ```cpp
-bool try_pop(T& out) noexcept {
-    const std::size_t t = tail_.load(std::memory_order_acquire);  // other's index <- ACQUIRE
-    const std::size_t h = head_.load(std::memory_order_relaxed);  // own index      <- RELAXED
-    if (h == t) return false;                           // empty
-    out = std::move(*buf_[h & (N - 1)]);                // read payload
-    buf_[h & (N - 1)].reset();                          // slot is reusable
-    head_.store(h + 1, std::memory_order_release);      // PUBLISH the free slot <- RELEASE
-    return true;
+#include <array>      // <- std::array (payload)
+#include <atomic>     // <- std::atomic (the counters)
+#include <cstddef>    // <- std::size_t
+#include <optional>   // <- std::optional (payload element)
+#include <utility>    // <- std::move (payload read)
+#include <cstdio>     // <- std::printf
+
+// spsc_queue<T, N> is USER-DEFINED (this chapter); members declared verbatim from
+// include/spsc/spsc.hpp. try_pop below is the fence's verbatim code:
+template<class T, std::size_t N>
+class spsc_queue {
+    static_assert(N >= 2 && (N & (N - 1)) == 0, "N must be a power of two, >= 2");
+
+    std::array<std::optional<T>, N> buf_;
+    std::atomic<std::size_t> head_{0};
+    std::atomic<std::size_t> tail_{0};
+
+public:
+    bool try_push(T v) noexcept {
+        const std::size_t h = head_.load(std::memory_order_acquire);
+        const std::size_t t = tail_.load(std::memory_order_relaxed);
+        if (t - h == N - 1) return false;
+        buf_[t & (N - 1)] = std::move(v);
+        tail_.store(t + 1, std::memory_order_release);
+        return true;
+    }
+
+    // --- the snippet (verbatim from the chapter) ---
+    bool try_pop(T& out) noexcept {
+        const std::size_t t = tail_.load(std::memory_order_acquire);  // other's index <- ACQUIRE
+        const std::size_t h = head_.load(std::memory_order_relaxed);  // own index      <- RELAXED
+        if (h == t) return false;                           // empty
+        out = std::move(*buf_[h & (N - 1)]);                // read payload
+        buf_[h & (N - 1)].reset();                          // slot is reusable
+        head_.store(h + 1, std::memory_order_release);      // PUBLISH the free slot <- RELEASE
+        return true;
+    }
+};
+
+int main() {
+    spsc_queue<int, 4> q;   // 4 slots => 3 usable
+    q.try_push(10); q.try_push(20); q.try_push(30);
+    int a = 0, b = 0, c = 0, d = 0;
+    const bool p1 = q.try_pop(a);
+    const bool p2 = q.try_pop(b);
+    const bool p3 = q.try_pop(c);
+    const bool p4 = q.try_pop(d);   // ring is empty now
+    std::printf("try_pop FIFO: p1=%d a=%d; p2=%d b=%d; p3=%d c=%d; 4th pop on empty ring=%d\n",
+                (int)p1, a, (int)p2, b, (int)p3, c, (int)!p4);
+    // prints: try_pop FIFO: p1=1 a=10; p2=1 b=20; p3=1 c=30; 4th pop on empty ring=1
 }
 ```
 
@@ -175,14 +353,33 @@ counter state. Unsigned arithmetic keeps `t - h` correct even when a 64-bit coun
 eventually wraps. The demo proves it: a 16-slot ring accepts exactly 15 items.
 
 ```cpp
-spsc_queue<int, 16> q;                    // 16 slots => 15 usable
-DEMO_CHECK(q.capacity() == 15);
+#include "spsc/spsc.hpp"   // <- chapter header (compile with -I include); provides spsc_queue
+#include <cstdio>          // <- std::printf
+#include <cstdlib>         // <- std::exit (check_failed)
 
-// Fill to capacity: 15 push, 16th must fail.
-int pushed = 0;
-while (q.try_push(pushed + 1)) ++pushed;   // pushed counts SUCCESSES
-DEMO_CHECK(pushed == 15);
-DEMO_CHECK(!q.try_push(9999));            // full: no 16th item
+// check_failed and DEMO_CHECK are chapter-defined (main.cpp), declared verbatim:
+[[noreturn]] void check_failed(const char* c) {
+    std::fprintf(stderr, "DEMO CHECK FAILED: %s\n", c);
+    std::exit(1);
+}
+#define DEMO_CHECK(cond) do { if (!(cond)) check_failed(#cond); } while (0)
+
+using namespace conc;   // <- spsc_queue lives in namespace conc
+
+int main() {
+    // --- the snippet (verbatim from the chapter) ---
+    spsc_queue<int, 16> q;                    // 16 slots => 15 usable
+    DEMO_CHECK(q.capacity() == 15);
+
+    // Fill to capacity: 15 push, 16th must fail.
+    int pushed = 0;
+    while (q.try_push(pushed + 1)) ++pushed;   // pushed counts SUCCESSES
+    DEMO_CHECK(pushed == 15);
+    DEMO_CHECK(!q.try_push(9999));            // full: no 16th item
+    std::printf("16-slot ring: capacity=%zu; pushed=%d; full state is t - h == N - 1 (15 in flight)\n",
+                q.capacity(), pushed);
+    // prints: 16-slot ring: capacity=15; pushed=15; full state is t - h == N - 1 (15 in flight)
+}
 ```
 
 **Check:** why is the full test `t - h == N - 1` instead of the textbook `t + 1 == h`?
@@ -201,15 +398,94 @@ forgotten thread becomes a cancelled-and-joined thread, not a crash. The pool ke
 same contract one level up — its destructor calls `request_stop_and_join()`.
 
 ```cpp
-explicit worker_pool(std::size_t n) {
-    for (std::size_t i = 0; i < n; ++i)
-        workers_.emplace_back([this] { run(); });   // <- std::vector<std::jthread>
+#include <cstddef>             // <- std::size_t
+#include <condition_variable>  // <- std::condition_variable (cv_)
+#include <deque>               // <- std::deque (tasks_)
+#include <functional>          // <- std::function (task)
+#include <mutex>               // <- std::mutex (mutex_)
+#include <stop_token>          // <- std::stop_source / std::stop_token
+#include <thread>              // <- std::jthread (workers_)
+#include <vector>              // <- std::vector<std::jthread>
+#include <atomic>              // <- std::atomic (demo counter)
+#include <cstdio>              // <- std::printf
+
+// worker_pool is USER-DEFINED (this chapter), declared verbatim from
+// include/spsc/spsc.hpp. The fence shows the ctor/deletes/dtor; the rest of the
+// class (submit, request_stop_and_join, stop_token, run, members) is reproduced
+// here so the program links and the dtor's stop+join can actually be observed:
+class worker_pool {
+public:
+    // --- the snippet (verbatim from the chapter) ---
+    explicit worker_pool(std::size_t n) {
+        for (std::size_t i = 0; i < n; ++i)
+            workers_.emplace_back([this] { run(); });   // <- std::vector<std::jthread>
+    }
+
+    worker_pool(const worker_pool&) = delete;
+    worker_pool& operator=(const worker_pool&) = delete;
+
+    ~worker_pool() { request_stop_and_join(); }         // <- dtor = stop + join
+
+    bool submit(std::function<void()> task) {
+        {
+            std::lock_guard lock(mutex_);
+            if (stop_source_.stop_requested()) return false;   // dropped, not queued
+            tasks_.push_back(std::move(task));
+        }
+        cv_.notify_one();
+        return true;
+    }
+
+    void request_stop_and_join() {
+        stop_source_.request_stop();
+        cv_.notify_all();
+        for (auto& w : workers_)
+            w.join();                       // (jthread's dtor would join too)
+        workers_.clear();
+    }
+
+    std::stop_token stop_token() const noexcept {
+        return stop_source_.get_token();
+    }
+
+private:
+    void run() {
+        const std::stop_token st = stop_source_.get_token();
+        for (;;) {
+            std::function<void()> task;
+            {
+                std::unique_lock lock(mutex_);
+                cv_.wait(lock, [this, &st] {
+                    return st.stop_requested() || !tasks_.empty();
+                });
+                if (tasks_.empty()) return;   // stop requested AND queue drained
+                task = std::move(tasks_.front());
+                tasks_.pop_front();
+            }
+            task();
+        }
+    }
+
+    std::vector<std::jthread> workers_;
+    std::mutex mutex_;
+    std::condition_variable cv_;
+    std::deque<std::function<void()>> tasks_;
+    std::stop_source stop_source_;
+};
+
+int main() {
+    std::atomic<int> done{0};
+    {
+        worker_pool pool(3);   // 3 std::jthreads, each entering run()
+        for (int i = 0; i < 100; ++i)
+            pool.submit([&] { done.fetch_add(1, std::memory_order_relaxed); });
+        // No explicit stop here: the dtor's request_stop_and_join() does it —
+        // that is exactly what the fence's last line promises.
+    }
+    std::printf("worker_pool dtor = stop + join: all %d tasks ran before the threads exited (done=%d)\n",
+                100, done.load());
+    // prints: worker_pool dtor = stop + join: all 100 tasks ran before the threads exited (done=100)
 }
-
-worker_pool(const worker_pool&) = delete;
-worker_pool& operator=(const worker_pool&) = delete;
-
-~worker_pool() { request_stop_and_join(); }         // <- dtor = stop + join
 ```
 
 Reading the worker construction piece by part:
@@ -233,17 +509,52 @@ resource that *reacts* at the cancellation moment — no polling). The pool expo
 token, and the demo registers a callback on a task that is about to block:
 
 ```cpp
-const std::stop_token st = pool.stop_token();
-std::mutex m;
-std::condition_variable cv;
-bool woken = false;
-std::atomic<bool> finished{false};
+#include "spsc/spsc.hpp"   // <- chapter header (compile with -I include); provides worker_pool
+#include <atomic>          // <- std::atomic (finished)
+#include <condition_variable> // <- std::condition_variable (cv)
+#include <cstdio>          // <- std::printf
+#include <cstdlib>         // <- std::exit (check_failed)
+#include <mutex>           // <- std::mutex (m)
+#include <stop_token>      // <- std::stop_token / std::stop_callback
 
-std::stop_callback on_stop(st, [&] {          // reacts WITHOUT polling  <- FIRES on request_stop()
-    std::lock_guard lock(m);
-    woken = true;
-    cv.notify_all();
-});
+// check_failed and DEMO_CHECK are chapter-defined (main.cpp), declared verbatim:
+[[noreturn]] void check_failed(const char* c) {
+    std::fprintf(stderr, "DEMO CHECK FAILED: %s\n", c);
+    std::exit(1);
+}
+#define DEMO_CHECK(cond) do { if (!(cond)) check_failed(#cond); } while (0)
+
+using namespace conc;   // <- worker_pool lives in namespace conc
+
+int main() {
+    // Surrounding scope is verbatim from main.cpp (S3b): a pool of 2 workers.
+    worker_pool pool(2);
+
+    // --- the snippet (verbatim from the chapter) ---
+    const std::stop_token st = pool.stop_token();
+    std::mutex m;
+    std::condition_variable cv;
+    bool woken = false;
+    std::atomic<bool> finished{false};
+
+    std::stop_callback on_stop(st, [&] {          // reacts WITHOUT polling  <- FIRES on request_stop()
+        std::lock_guard lock(m);
+        woken = true;
+        cv.notify_all();
+    });
+
+    // The rest of S3b (main.cpp): a task that BLOCKS until the callback wakes it.
+    pool.submit([&] {
+        std::unique_lock lock(m);
+        cv.wait(lock, [&] { return woken; });
+        finished.store(true);              // task body ran to the end
+    });
+    pool.request_stop_and_join();          // fires the callback, joins
+    DEMO_CHECK(woken && finished.load());
+    std::printf("stop_callback woke the blocked task; woken=%d finished=%d\n",
+                (int)woken, (int)finished.load());
+    // prints: stop_callback woke the blocked task; woken=1 finished=1
+}
 ```
 
 Reading the registration piece by part:
@@ -269,12 +580,91 @@ through a cancellation (the `notify_all()` inside `request_stop_and_join()` wake
 `submit()` after shutdown returns `false`: refused, not queued into a dying pool.
 
 ```cpp
-cv_.wait(lock, [this, &st] {
-    return st.stop_requested() || !tasks_.empty();   // <- stop is a wake condition
-});
-if (tasks_.empty()) return;   // stop requested AND queue drained  <- exit only when drained
-task = std::move(tasks_.front());
-tasks_.pop_front();
+#include <cstddef>             // <- std::size_t
+#include <condition_variable>  // <- std::condition_variable (cv_)
+#include <deque>               // <- std::deque (tasks_)
+#include <functional>          // <- std::function (task)
+#include <mutex>               // <- std::mutex (mutex_)
+#include <stop_token>          // <- std::stop_source / std::stop_token
+#include <thread>              // <- std::jthread (workers_)
+#include <vector>              // <- std::vector<std::jthread>
+#include <atomic>              // <- std::atomic (demo counter)
+#include <cstdio>              // <- std::printf
+
+// worker_pool is USER-DEFINED (this chapter), declared verbatim from
+// include/spsc/spsc.hpp. The fence shows the wait predicate + drain check inside
+// run(); the full class is reproduced so the draining shutdown can be observed:
+class worker_pool {
+public:
+    explicit worker_pool(std::size_t n) {
+        for (std::size_t i = 0; i < n; ++i)
+            workers_.emplace_back([this] { run(); });
+    }
+
+    worker_pool(const worker_pool&) = delete;
+    worker_pool& operator=(const worker_pool&) = delete;
+
+    ~worker_pool() { request_stop_and_join(); }
+
+    bool submit(std::function<void()> task) {
+        {
+            std::lock_guard lock(mutex_);
+            if (stop_source_.stop_requested()) return false;   // dropped, not queued
+            tasks_.push_back(std::move(task));
+        }
+        cv_.notify_one();
+        return true;
+    }
+
+    void request_stop_and_join() {
+        stop_source_.request_stop();
+        cv_.notify_all();
+        for (auto& w : workers_)
+            w.join();                       // (jthread's dtor would join too)
+        workers_.clear();
+    }
+
+    std::stop_token stop_token() const noexcept {
+        return stop_source_.get_token();
+    }
+
+private:
+    void run() {
+        const std::stop_token st = stop_source_.get_token();
+        for (;;) {
+            std::function<void()> task;
+            {
+                std::unique_lock lock(mutex_);
+                // --- the snippet (verbatim from the chapter) ---
+                cv_.wait(lock, [this, &st] {
+                    return st.stop_requested() || !tasks_.empty();   // <- stop is a wake condition
+                });
+                if (tasks_.empty()) return;   // stop requested AND queue drained  <- exit only when drained
+                task = std::move(tasks_.front());
+                tasks_.pop_front();
+            }
+            task();
+        }
+    }
+
+    std::vector<std::jthread> workers_;
+    std::mutex mutex_;
+    std::condition_variable cv_;
+    std::deque<std::function<void()>> tasks_;
+    std::stop_source stop_source_;
+};
+
+int main() {
+    std::atomic<int> done{0};
+    worker_pool pool(2);
+    for (int i = 0; i < 500; ++i)
+        pool.submit([&] { done.fetch_add(1, std::memory_order_relaxed); });
+    pool.request_stop_and_join();   // stop + notify_all: workers drain the deque, then exit
+    const bool refused = !pool.submit([&] { done.fetch_add(1, std::memory_order_relaxed); });
+    std::printf("draining shutdown: done=%d (all 500 ran); submit-after-stop refused=%d\n",
+                done.load(), (int)refused);
+    // prints: draining shutdown: done=500 (all 500 ran); submit-after-stop refused=1
+}
 ```
 
 Reading that loop piece by part:
@@ -381,13 +771,89 @@ instruction (`_mm_pause` on x86) yields the pipeline, calms the bus, and saves
 power; the cross-platform fallback is `std::this_thread::yield()`.
 
 ```cpp
-void lock() noexcept {
-    for (;;) {
-        while (locked_.load(std::memory_order_relaxed))  // TEST: plain load
-            cpu_pause();                                 // <- PAUSE between tests
-        if (!locked_.exchange(true, std::memory_order_acquire))  // SET: acquire the lock
-            return;
+#include <atomic>    // <- std::atomic<bool> (the lock word)
+#include <thread>    // <- std::jthread (demo), std::this_thread (yield fallback)
+#if defined(_M_X64) || defined(__x86_64__)
+#  include <immintrin.h>   // _mm_pause — always available on x64, no /arch flag needed
+#endif
+#include <cstdio>    // <- std::printf
+
+// spinlock is USER-DEFINED (this chapter), declared verbatim from
+// include/sync/spinlock.hpp. The fence shows lock(); the rest of the class
+// (cpu_pause, unlock, try_lock) plus spinlock_guard are reproduced so the demo
+// can actually lock:
+class spinlock {
+    std::atomic<bool> locked_{false};
+
+    // CPU pause: hint the processor to yield the pipeline while we spin.
+    // x64 gets _mm_pause(); every other platform falls back to yield().
+    static void cpu_pause() noexcept {
+#if defined(_M_X64) || defined(__x86_64__)
+        _mm_pause();
+#else
+        std::this_thread::yield();
+#endif
     }
+
+public:
+    spinlock() = default;
+
+    spinlock(const spinlock&) = delete;
+    spinlock& operator=(const spinlock&) = delete;
+
+    // --- the snippet (verbatim from the chapter) ---
+    void lock() noexcept {
+        for (;;) {
+            while (locked_.load(std::memory_order_relaxed))  // TEST: plain load
+                cpu_pause();                                 // <- PAUSE between tests
+            if (!locked_.exchange(true, std::memory_order_acquire))  // SET: acquire the lock
+                return;
+        }
+    }
+
+    void unlock() noexcept {
+        locked_.store(false, std::memory_order_release);     // publishes the critical section
+    }
+
+    bool try_lock() noexcept {
+        return !locked_.exchange(true, std::memory_order_acquire);
+    }
+};
+
+// RAII guard: locks on construction, unlocks on every exit path.
+class spinlock_guard {
+    spinlock& lk_;
+
+public:
+    explicit spinlock_guard(spinlock& lk) : lk_(lk) { lk.lock(); }
+    ~spinlock_guard() { lk_.unlock(); }
+
+    spinlock_guard(const spinlock_guard&) = delete;
+    spinlock_guard& operator=(const spinlock_guard&) = delete;
+};
+
+int main() {
+    spinlock lk;
+    long long counter = 0;                  // plain: touched only under the lock
+    constexpr int per_thread = 50000;
+
+    std::jthread t1([&] {
+        for (int i = 0; i < per_thread; ++i) {
+            spinlock_guard g(lk);
+            ++counter;
+        }
+    });
+    std::jthread t2([&] {
+        for (int i = 0; i < per_thread; ++i) {
+            spinlock_guard g(lk);
+            ++counter;
+        }
+    });
+    t1.join();
+    t2.join();
+    std::printf("spinlock (TTAS + pause): 2 threads x %d locked increments -> counter=%lld (exact)\n",
+                per_thread, counter);
+    // prints: spinlock (TTAS + pause): 2 threads x 50000 locked increments -> counter=100000 (exact)
 }
 ```
 
@@ -418,12 +884,71 @@ cheap retry loop. Ideal when reads dominate and writes are short; the price is
 that a reader can spin — there is no "sleep until stable", only retry.
 
 ```cpp
-void write(const T& v) {
-    seq_.fetch_add(1, std::memory_order_relaxed);        // -> ODD: "writing"
-    std::atomic_thread_fence(std::memory_order_release);
-    payload_ = v;                                        // mutate the payload
-    std::atomic_thread_fence(std::memory_order_release);
-    seq_.fetch_add(1, std::memory_order_relaxed);        // -> EVEN: "done"
+#include <atomic>        // <- std::atomic<unsigned> (seq_), atomic_thread_fence
+#include <thread>        // <- std::jthread (writer)
+#include <utility>       // <- std::move (snapshot copy-out in read)
+#include <cstdio>        // <- std::printf
+
+// triple + seqlock<T> are USER-DEFINED (this chapter), declared verbatim from
+// include/sync/seqlock.hpp. The fence shows write(); read() (§6.17's fence) is
+// reproduced here because write() alone is unobservable:
+struct triple {
+    int a{};
+    int b{};
+    int c{};
+};
+
+template<class T>
+class seqlock {
+    std::atomic<unsigned> seq_{0};   // EVEN = stable, ODD = write in flight
+    T payload_;                      // plain storage
+
+public:
+    // --- the snippet (verbatim from the chapter) ---
+    void write(const T& v) {
+        seq_.fetch_add(1, std::memory_order_relaxed);        // -> ODD: "writing"
+        std::atomic_thread_fence(std::memory_order_release);
+        payload_ = v;                                        // mutate the payload
+        std::atomic_thread_fence(std::memory_order_release);
+        seq_.fetch_add(1, std::memory_order_relaxed);        // -> EVEN: "done"
+    }
+
+    bool read(T& out) const {
+        for (;;) {
+            const unsigned s1 = seq_.load(std::memory_order_acquire);
+            if (s1 & 1u) continue;                    // ODD: write in flight -> retry
+            const T snapshot = payload_;              // read the payload
+            std::atomic_thread_fence(std::memory_order_acquire);
+            const unsigned s2 = seq_.load(std::memory_order_relaxed);
+            if (s1 == s2) {                          // counter unchanged -> stable
+                out = std::move(snapshot);
+                return true;
+            }
+            // s2 != s1: a write slipped in between — retry from scratch.
+        }
+    }
+};
+
+int main() {
+    seqlock<triple> sl;
+    constexpr int updates = 10000;
+    std::atomic<int> torn{0};
+
+    std::jthread writer([&] {
+        for (int i = 1; i <= updates; ++i)
+            sl.write(triple{i, 2 * i, 3 * i});
+    });
+    // Reader (this thread): the S6 invariant — every snapshot must satisfy b == 2a, c == 3a.
+    triple t;
+    for (;;) {
+        sl.read(t);
+        if (t.b != 2 * t.a || t.c != 3 * t.a) ++torn;
+        else if (t.a == updates) break;      // final value observed
+    }
+    writer.join();
+    std::printf("seqlock: %d writes (each ODD->EVEN); reader saw torn reads=%d; final triple {%d,%d,%d} observed\n",
+                updates, torn.load(), t.a, t.b, t.c);
+    // prints: seqlock: 10000 writes (each ODD->EVEN); reader saw torn reads=0; final triple {10000,20000,30000} observed
 }
 ```
 
@@ -474,14 +999,105 @@ fooled. The demo (S7) pushes 10,000 unique values from 4 threads and requires
 every one back exactly once.
 
 ```cpp
-node* expected = head_.load(std::memory_order_relaxed);
-n->next = expected;
-// compare_exchange_WEAK: may fail spuriously — inside this retry loop
-// that is harmless, and on success the node is published with RELEASE.
-while (!head_.compare_exchange_weak(expected, n,
-                                    std::memory_order_release,   // publish the node
-                                    std::memory_order_relaxed)) {
-    n->next = expected;              // head moved: re-link, retry
+#include <atomic>    // <- std::atomic<node*> (head_, recycled_)
+#include <utility>   // <- std::move (node values)
+#include <cstdio>    // <- std::printf
+
+// treiber_stack<T> is USER-DEFINED (this chapter), declared verbatim from
+// include/sync/treiber.hpp. The fence shows push()'s CAS loop; the full class
+// (node, dtor, try_pop, empty) is reproduced so the stack can be exercised:
+template<class T>
+class treiber_stack {
+    struct node {
+        T value;
+        node* next;           // link in the stack (read by pop's CAS; never written after publish)
+        node* recycled_next;  // link in the reclamation list (written only after unlinking)
+    };
+
+    std::atomic<node*> head_{nullptr};
+    std::atomic<node*> recycled_{nullptr};   // dead nodes, deferred-reclamation list
+
+public:
+    treiber_stack() = default;
+
+    treiber_stack(const treiber_stack&) = delete;
+    treiber_stack& operator=(const treiber_stack&) = delete;
+
+    // No concurrent operations allowed while draining.
+    ~treiber_stack() {
+        node* n = head_.exchange(nullptr, std::memory_order_relaxed);
+        while (n != nullptr) {
+            node* next = n->next;
+            delete n;
+            n = next;
+        }
+        node* r = recycled_.exchange(nullptr, std::memory_order_relaxed);
+        while (r != nullptr) {
+            node* next = r->recycled_next;
+            delete r;
+            r = next;
+        }
+    }
+
+    // --- the snippet (verbatim from the chapter) ---
+    void push(T v) {
+        node* n = new node{std::move(v), nullptr, nullptr};
+        node* expected = head_.load(std::memory_order_relaxed);
+        n->next = expected;
+        // compare_exchange_WEAK: may fail spuriously — inside this retry loop
+        // that is harmless, and on success the node is published with RELEASE.
+        while (!head_.compare_exchange_weak(expected, n,
+                                            std::memory_order_release,   // publish the node
+                                            std::memory_order_relaxed)) {
+            n->next = expected;              // head moved: re-link, retry
+        }
+    }
+
+    bool try_pop(T& out) {
+        node* old_head = head_.load(std::memory_order_relaxed);
+        for (;;) {
+            if (old_head == nullptr) return false;            // empty
+            // On failure, `old_head` is updated to the current head — retry.
+            // On success, the node is unlinked with ACQUIRE (pull its field).
+            if (head_.compare_exchange_weak(old_head, old_head->next,
+                                            std::memory_order_acquire,
+                                            std::memory_order_relaxed))
+                break;
+        }
+        out = std::move(old_head->value);
+        // Deferred reclamation: park the dead node instead of deleting it.
+        // Its address must not be reused while another thread might still be
+        // mid-CAS against it — that window is exactly where ABA lives.
+        node* recycled = recycled_.load(std::memory_order_relaxed);
+        do {
+            old_head->recycled_next = recycled;
+        } while (!recycled_.compare_exchange_weak(recycled, old_head,
+                                                  std::memory_order_release,
+                                                  std::memory_order_relaxed));
+        return true;
+    }
+
+    bool empty() const noexcept {
+        return head_.load(std::memory_order_relaxed) == nullptr;
+    }
+};
+
+int main() {
+    treiber_stack<int> stk;
+    constexpr int count = 1000;
+    for (int i = 1; i <= count; ++i)
+        stk.push(i);                       // single producer: head walks 1..1000
+    int popped = 0, last = 0;
+    bool lifo = true;
+    int v = 0;
+    while (stk.try_pop(v)) {
+        if (v != count - popped) lifo = false;   // expect 1000, 999, ..., 1
+        ++popped;
+        last = v;
+    }
+    std::printf("treiber_stack: pushed %d, popped %d; LIFO order held=%d; last popped=%d; empty after drain=%d\n",
+                count, popped, (int)lifo, last, (int)stk.empty());
+    // prints: treiber_stack: pushed 1000, popped 1000; LIFO order held=1; last popped=1; empty after drain=1
 }
 ```
 
@@ -514,14 +1130,46 @@ ordering discipline. The demo (S8) runs two threads taking the same two mutexes 
 *reverse* order through `scoped_lock` — safe by construction, exact sum guaranteed.
 
 ```cpp
-void bump_from_left(long long n) {        // lock order: m1 -> m2
-    std::scoped_lock lock(m1, m2);
-    sum.fetch_add(n, std::memory_order_relaxed);
-}
+#include <atomic>   // <- std::atomic<long long> (sum)
+#include <mutex>    // <- std::mutex, std::scoped_lock
+#include <thread>   // <- std::jthread
+#include <cstdio>   // <- std::printf
 
-void bump_from_right(long long n) {       // lock order: m2 -> m1  <- REVERSED
-    std::scoped_lock lock(m2, m1);
-    sum.fetch_add(n, std::memory_order_relaxed);
+// two_lock_counters is USER-DEFINED (this chapter), declared verbatim from
+// include/sync/deadlock.hpp — the fence shows both bump methods; the members
+// (m1, m2, sum) are what they operate on:
+struct two_lock_counters {
+    std::mutex m1;
+    std::mutex m2;
+    std::atomic<long long> sum{0};
+
+    // --- the snippet (verbatim from the chapter) ---
+    void bump_from_left(long long n) {        // lock order: m1 -> m2
+        std::scoped_lock lock(m1, m2);
+        sum.fetch_add(n, std::memory_order_relaxed);
+    }
+
+    void bump_from_right(long long n) {       // lock order: m2 -> m1  <- REVERSED
+        std::scoped_lock lock(m2, m1);
+        sum.fetch_add(n, std::memory_order_relaxed);
+    }
+};
+
+int main() {
+    two_lock_counters counters;
+    constexpr int iters = 20000;
+
+    std::jthread left([&] {
+        for (int i = 0; i < iters; ++i) counters.bump_from_left(1);
+    });
+    std::jthread right([&] {
+        for (int i = 0; i < iters; ++i) counters.bump_from_right(1);
+    });
+    left.join();
+    right.join();
+    std::printf("scoped_lock, two threads in REVERSE lock order: sum=%lld (exact, no deadlock)\n",
+                counters.sum.load());
+    // prints: scoped_lock, two threads in REVERSE lock order: sum=40000 (exact, no deadlock)
 }
 ```
 
@@ -557,20 +1205,65 @@ notifier holds — which is why the buffer's waits take `std::unique_lock`, not
 `std::lock_guard` (only `unique_lock` can be temporarily unlocked).
 
 ```cpp
-void push(T v) {
-    std::unique_lock lock(m_);
-    not_full_.wait(lock, [this] { return buf_.size() < N; });  // <- predicate, not if
-    buf_.push_back(std::move(v));
-    not_empty_.notify_one();
-}
+#include <condition_variable>   // <- std::condition_variable (not_full_, not_empty_)
+#include <cstddef>              // <- std::size_t
+#include <deque>                // <- std::deque (buf_)
+#include <mutex>                // <- std::mutex, std::unique_lock
+#include <thread>               // <- std::jthread (producer)
+#include <utility>              // <- std::move
+#include <cstdio>               // <- std::printf
 
-T pop() {
-    std::unique_lock lock(m_);
-    not_empty_.wait(lock, [this] { return !buf_.empty(); });   // <- predicate
-    T v = std::move(buf_.front());
-    buf_.pop_front();
-    not_full_.notify_one();
-    return v;
+// bounded_buffer<T, N> is USER-DEFINED (this chapter), declared verbatim from
+// include/sync/bounded_buffer.hpp. The fence shows push()/pop(); the full class
+// (members + size()) is reproduced so the buffer can be exercised:
+template<class T, std::size_t N>
+class bounded_buffer {
+    std::mutex m_;
+    std::condition_variable not_full_;
+    std::condition_variable not_empty_;
+    std::deque<T> buf_;
+
+public:
+    // --- the snippet (verbatim from the chapter) ---
+    void push(T v) {
+        std::unique_lock lock(m_);
+        not_full_.wait(lock, [this] { return buf_.size() < N; });  // <- predicate, not if
+        buf_.push_back(std::move(v));
+        not_empty_.notify_one();
+    }
+
+    T pop() {
+        std::unique_lock lock(m_);
+        not_empty_.wait(lock, [this] { return !buf_.empty(); });   // <- predicate
+        T v = std::move(buf_.front());
+        buf_.pop_front();
+        not_full_.notify_one();
+        return v;
+    }
+
+    std::size_t size() {                        // not const: locking needs a mutable mutex
+        std::unique_lock lock(m_);
+        return buf_.size();
+    }
+};
+
+int main() {
+    constexpr int total = 5000;
+    bounded_buffer<int, 64> buf;
+    std::jthread producer([&] {
+        for (int i = 0; i < total; ++i) buf.push(i);
+    });
+    int got = 0;
+    bool fifo = true;
+    while (got < total) {
+        const int v = buf.pop();
+        if (v != got) fifo = false;      // strict FIFO, per item (S9's check)
+        ++got;
+    }
+    producer.join();
+    std::printf("bounded_buffer<64>: %d items pushed/popped across threads: strict FIFO held=%d (got=%d); predicate waits never lost a wakeup\n",
+                total, (int)fifo, got);
+    // prints: bounded_buffer<64>: 5000 items pushed/popped across threads: strict FIFO held=1 (got=5000); predicate waits never lost a wakeup
 }
 ```
 
@@ -613,19 +1306,71 @@ The seqlock's reader shows the price lock-free can charge a *reader*: no blockin
 but a retry loop that re-reads the payload whenever a write slipped in.
 
 ```cpp
-bool read(T& out) const {
-    for (;;) {
-        const unsigned s1 = seq_.load(std::memory_order_acquire);
-        if (s1 & 1u) continue;                    // ODD: write in flight -> retry
-        const T snapshot = payload_;              // read the payload
-        std::atomic_thread_fence(std::memory_order_acquire);
-        const unsigned s2 = seq_.load(std::memory_order_relaxed);
-        if (s1 == s2) {                          // counter unchanged -> stable
-            out = std::move(snapshot);
-            return true;
-        }
-        // s2 != s1: a write slipped in between — retry from scratch.
+#include <atomic>        // <- std::atomic<unsigned> (seq_), atomic_thread_fence
+#include <thread>        // <- std::jthread (writer)
+#include <utility>       // <- std::move (snapshot copy-out)
+#include <cstdio>        // <- std::printf
+
+// triple + seqlock<T> are USER-DEFINED (this chapter), declared verbatim from
+// include/sync/seqlock.hpp. The fence shows read(); write() (§6.13's fence) is
+// reproduced here because the reader needs a concurrent writer to have work to do:
+struct triple {
+    int a{};
+    int b{};
+    int c{};
+};
+
+template<class T>
+class seqlock {
+    std::atomic<unsigned> seq_{0};   // EVEN = stable, ODD = write in flight
+    T payload_;                      // plain storage
+
+public:
+    void write(const T& v) {
+        seq_.fetch_add(1, std::memory_order_relaxed);        // -> ODD: "writing"
+        std::atomic_thread_fence(std::memory_order_release);
+        payload_ = v;                                        // mutate the payload
+        std::atomic_thread_fence(std::memory_order_release);
+        seq_.fetch_add(1, std::memory_order_relaxed);        // -> EVEN: "done"
     }
+
+    // --- the snippet (verbatim from the chapter) ---
+    bool read(T& out) const {
+        for (;;) {
+            const unsigned s1 = seq_.load(std::memory_order_acquire);
+            if (s1 & 1u) continue;                    // ODD: write in flight -> retry
+            const T snapshot = payload_;              // read the payload
+            std::atomic_thread_fence(std::memory_order_acquire);
+            const unsigned s2 = seq_.load(std::memory_order_relaxed);
+            if (s1 == s2) {                          // counter unchanged -> stable
+                out = std::move(snapshot);
+                return true;
+            }
+            // s2 != s1: a write slipped in between — retry from scratch.
+        }
+    }
+};
+
+int main() {
+    seqlock<triple> sl;
+    constexpr int updates = 10000;
+    std::atomic<int> torn{0};
+
+    std::jthread writer([&] {
+        for (int i = 1; i <= updates; ++i)
+            sl.write(triple{i, 2 * i, 3 * i});
+    });
+    // Reader (this thread): the S6 invariant — every snapshot must satisfy b == 2a, c == 3a.
+    triple t;
+    for (;;) {
+        sl.read(t);
+        if (t.b != 2 * t.a || t.c != 3 * t.a) ++torn;
+        else if (t.a == updates) break;      // final value observed
+    }
+    writer.join();
+    std::printf("seqlock reader: never blocks (retries only); torn reads=%d; last snapshot {%d,%d,%d} (b == 2a, c == 3a held)\n",
+                torn.load(), t.a, t.b, t.c);
+    // prints: seqlock reader: never blocks (retries only); torn reads=0; last snapshot {10000,20000,30000} (b == 2a, c == 3a held)
 }
 ```
 
