@@ -183,6 +183,14 @@
   .pcard p{color:var(--muted);font-size:13px}
   .pcard p b{color:var(--fg)}
   .pcard code{color:var(--cyan2);background:rgba(34,211,238,.08);padding:1px 6px;border-radius:5px;font-size:12.5px}
+  .pcard pre{background:#0a1119;border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin:10px 0;overflow-x:auto}
+  .pcard pre code{background:transparent;padding:0;font-size:12px;line-height:1.55;color:#c9d4e0}
+  .pcard .cost{margin-top:10px;font-size:12.5px;color:var(--muted);border-left:3px solid var(--amber,#f0b429);padding:4px 0 4px 12px;background:rgba(240,180,41,.05);border-radius:0 6px 6px 0}
+  .pcard .cost b{color:#f0b429;font-weight:700}
+  .pgroup{margin-bottom:26px}
+  .pgroup .gtitle{font-size:13px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--green);margin-bottom:12px}
+  .pgroup .gtitle::before{content:'// '}
+  .pgroup .gdesc{color:var(--dim);font-size:12.5px;margin:-8px 0 14px}
 
   /* study path */
   .path{display:grid;grid-template-columns:repeat(8,1fr);gap:10px;margin-top:6px}
@@ -297,67 +305,282 @@
 <section class="wrap" id="primer">
   <div class="sec-head">
     <div class="lbl">the ideas, in plain english</div>
-    <h2>A concepts primer before you dive in.</h2>
-    <p>Each chapter assumes a working mental model of these. Here's the short version
-       of what each one <b>is</b> and <b>why it exists</b> — the "explain it like I'm
-       interviewing" edition.</p>
+    <h2>A C++ primer before you dive in.</h2>
+    <p>Core language, object model, and standard library — plus the modern C++20–26 features
+       each chapter builds on. Every card gives you a plain-English explanation, a tiny example,
+       and the cost or pitfall to remember — the "explain it like I'm interviewing" edition.</p>
   </div>
   <div class="primer">
+    <div class="pgroup">
+      <div class="gtitle">core C++ — language</div>
+      <div class="gdesc">The grammar and semantics every chapter leans on: values, lifetimes, and the compile-time machine.</div>
+      <div class="primer">
+    <div class="pcard">
+      <div class="term">value categories &amp; lifetimes</div>
+      <p>Every expression is an <b>lvalue</b> (has a nameable identity) or a <b>prvalue</b>
+         (a movable temporary). Each object also has a <b>lifetime</b> — the window between
+         construction and destruction that decides when your code is legal.</p>
+      <pre><code>int&amp;  r = x;        // lvalue ref
+int&amp;&amp; q = std::move(x);
+auto  s = make();   // prvalue -&gt; lifetime begins here
+// using &amp;r after s dies = dangling</code></pre>
+      <div class="cost"><b>Cost / pitfall:</b> keeping a reference or pointer past an object's
+        lifetime is the #1 source of dangling bugs — the compiler won't stop you.</div>
+    </div>
+    <div class="pcard">
+      <div class="term">the rule of five</div>
+      <p>A class that manages a resource should define all five of copy/move ctor,
+         copy/move assign, and destructor — or none. Declaring <i>any one</i> suppresses most
+         of the compiler's implicit versions, silently.</p>
+      <pre><code>struct Buf {
+  Buf(const&amp;)=default;         // allow copies
+  Buf(Buf&amp;&amp;)=default;
+  ~Buf()=default;              // ...or delete all five
+};</code></pre>
+      <div class="cost"><b>Cost / pitfall:</b> declare only a destructor and you lose the move
+        ops — your "fast" type silently becomes copy-only, or worse, double-frees.</div>
+    </div>
+    <div class="pcard">
+      <div class="term">move semantics &amp; perfect forwarding</div>
+      <p>Moving <b>steals</b> a temporary's resources instead of copying them; <code>std::move</code>
+         is just a cast that turns on the move ctor. In a template, <code>T&amp;&amp;</code> is a
+         <b>forwarding reference</b> — pair it with <code>std::forward</code> to pass args
+         through untouched.</p>
+      <pre><code>template&lt;class T&gt;
+void wrap(T&amp;&amp; arg) {
+  store(std::forward&lt;T&gt;(arg));  // keeps lvalue/rvalue
+}</code></pre>
+      <div class="cost"><b>Cost / pitfall:</b> <code>std::move</code> never moves — it only casts.
+        Moving from a value you still use leaves it in a valid-but-unspecified state.</div>
+    </div>
+    <div class="pcard">
+      <div class="term">templates &amp; two-phase lookup</div>
+      <p>A template is compiled once per <b>instantiation</b> actually used. Names resolve in
+         two phases: non-dependent names at the <i>definition</i>, dependent names at the
+         <i>instantiation</i>. That two-phase rule is why the syntax below is required.</p>
+      <pre><code>t.x                       // ok: dependent
+p.template get&lt;int&gt;();   // 'template' disambiguator
+auto f()-&gt;decltype(auto);// trailing return type</code></pre>
+      <div class="cost"><b>Cost / pitfall:</b> errors surface deep inside instantiation — walls
+        of template noise. That pain is exactly what concepts (next group) remove.</div>
+    </div>
+    <div class="pcard">
+      <div class="term">constexpr vs. consteval vs. constinit</div>
+      <p>Three flavours of compile-time. <code>constexpr</code> <i>may</i> be constant;
+         <code>consteval</code> <i>must</i> be evaluated at compile time; <code>constinit</code>
+         guarantees compile-time <i>initialization</i> without forbidding later mutation.</p>
+      <pre><code>constexpr int f(){return 6*7;}   // may be runtime
+consteval  int g(){return 6*7;}  // must be compile-time
+constinit  int h = f();          // static-initialized</code></pre>
+      <div class="cost"><b>Cost / pitfall:</b> a <code>consteval</code> call with a runtime
+        argument is a hard error, not a fallback — pick it only when the value truly is fixed.</div>
+    </div>
+      </div>
+    </div>
+
+    <div class="pgroup">
+      <div class="gtitle">core C++ — object model</div>
+      <div class="gdesc">How the language describes objects: types, memory layout, and polymorphism.</div>
+      <div class="primer">
+    <div class="pcard">
+      <div class="term">the object model</div>
+      <p>The object model is the standard's <b>abstract machine</b>: objects occupy memory,
+         have a dynamic type, and are sequenced relative to one another. Undefined behaviour,
+         data races, and strict-aliasing rules are all defined against it.</p>
+      <pre><code>Base* p = new Derived;
+static_cast&lt;Derived*&gt;(p);  // legal only if p really
+                           // points to a Derived</code></pre>
+      <div class="cost"><b>Cost / pitfall:</b> "it compiled and ran" proves nothing — code can
+        be UB yet appear to work. Interviewers probe <i>why</i>, not <i>whether</i>.</div>
+    </div>
+    <div class="pcard">
+      <div class="term">virtual functions &amp; the vtable</div>
+      <p>A virtual call is <b>dynamic dispatch</b>: each polymorphic object carries a hidden
+         <b>vptr</b> to a per-class <b>vtable</b> of function pointers, so the right override
+         runs at runtime. It's how you get polymorphism through a base pointer or reference.</p>
+      <pre><code>struct Base { virtual ~Base()=default;
+               virtual void draw(){} };
+Base* b = new Circle;  // b-&gt;draw() -&gt; Circle::draw</code></pre>
+      <div class="cost"><b>Cost / pitfall:</b> one indirection + 8 bytes/object; and a base
+        <b>without</b> a virtual destructor leaks when deleted through the base pointer.</div>
+    </div>
+    <div class="pcard">
+      <div class="term">CRTP &amp; static polymorphism</div>
+      <p>The Curiously Recurring Template Pattern passes the derived class to its own base
+         (<code>Base&lt;Derived&gt;</code>), resolving the "virtual" call <b>at compile time</b>
+         — no vtable, no indirection. Great for mixins and static interfaces.</p>
+      <pre><code>template&lt;class D&gt;
+struct Base { void iface(){ static_cast&lt;D*&gt;(this)-&gt;impl(); } };
+struct D : Base&lt;D&gt; { void impl(); };</code></pre>
+      <div class="cost"><b>Cost / pitfall:</b> the base can't be stored polymorphically — you
+        lose runtime heterogeneity, and the template is heavier to compile.</div>
+    </div>
+    <div class="pcard">
+      <div class="term">type erasure</div>
+      <p>Type erasure hides the concrete type behind a stable interface — a vtable of function
+         pointers plus a storage buffer. <code>std::function</code> and <code>std::any</code>
+         are the standard's versions of this trick.</p>
+      <pre><code>std::function&lt;int()&gt; f = []{ return 42; };
+std::any a = 3.14;              // type stored, erased
+int v = any_cast&lt;int&gt;(a);       // must match</code></pre>
+      <div class="cost"><b>Cost / pitfall:</b> costs an allocation + an indirect call, and a
+        wrong <code>any_cast</code> throws (or returns null) at runtime, not compile time.</div>
+    </div>
+      </div>
+    </div>
+
+    <div class="pgroup">
+      <div class="gtitle">core C++ — standard library</div>
+      <div class="gdesc">The containers, algorithms, and smart pointers you should reach for by default.</div>
+      <div class="primer">
+    <div class="pcard">
+      <div class="term">containers &amp; complexity</div>
+      <p>Pick a container by the <b>operation</b> you need, not by habit. <code>vector</code>
+         gives O(1) random access; <code>unordered_*</code> gives O(1) average hash lookup;
+         <code>map/set</code> give O(log n) <i>and</i> order.</p>
+      <pre><code>std::vector&lt;int&gt; v;    // v[i]  O(1)
+std::unordered_map&lt;K,V&gt; m;  // m[k] O(1) avg
+std::map&lt;K,V&gt; ord;    // ord[k] O(log n), sorted</code></pre>
+      <div class="cost"><b>Cost / pitfall:</b> <code>vector&lt;bool&gt;</code> isn't bit-packed,
+        and <code>unordered_*</code> has worst-case O(n) — knowing the trade is the point.</div>
+    </div>
+    <div class="pcard">
+      <div class="term">smart pointers</div>
+      <p>Smart pointers make <b>ownership explicit</b>. <code>unique_ptr</code> is exclusive
+         and move-only (zero overhead); <code>shared_ptr</code> is reference-counted;
+         <code>weak_ptr</code> observes without owning, to break cycles.</p>
+      <pre><code>auto p = std::make_unique&lt;Widget&gt;();  // owns, move-only
+std::shared_ptr&lt;Widget&gt; s = std::move(p);  // now shared
+std::weak_ptr&lt;Widget&gt; w = s;            // observe, no own</code></pre>
+      <div class="cost"><b>Cost / pitfall:</b> <code>shared_ptr</code>'s refcount is <b>atomic</b>
+        — real cost. Cyclic <code>shared_ptr</code>s leak; break them with <code>weak_ptr</code>.</div>
+    </div>
+    <div class="pcard">
+      <div class="term">algorithms over loops</div>
+      <p>Prefer <code>&lt;algorithm&gt;</code> and <code>&lt;ranges&gt;</code> to hand-rolled
+         loops: they're tested, express intent, and compose. Know which are <b>stable</b>
+         (preserve equal-element order) and the iterator category each needs.</p>
+      <pre><code>std::sort(v.begin(), v.end());
+std::stable_sort(v.begin(), v.end());
+auto ev = v | std::views::filter(is_even);  // lazy</code></pre>
+      <div class="cost"><b>Cost / pitfall:</b> algorithms demand valid iterator ranges — an
+        invalidated iterator (e.g. after <code>push_back</code>) is UB, not a graceful error.</div>
+    </div>
+    <div class="pcard">
+      <div class="term">string_view &amp; span</div>
+      <p><code>string_view</code> and <code>span&lt;T&gt;</code> are <b>non-owning windows</b>
+         over existing memory — a (pointer, length) pair. They're cheap to pass by value and
+         avoid copies, but they don't keep the data alive.</p>
+      <pre><code>void log(std::string_view s);   // no copy
+std::span&lt;int&gt; sp(v);           // window over v
+log("literal");                 // view into rodata</code></pre>
+      <div class="cost"><b>Cost / pitfall:</b> a view <b>must not outlive</b> its source — a
+        <code>string_view</code> to a dead temporary is the classic dangling read.</div>
+    </div>
+      </div>
+    </div>
+
+    <div class="pgroup">
+      <div class="gtitle">modern library features (C++20–26)</div>
+      <div class="gdesc">The chapter-specific machinery — each one gets its own chapter below.</div>
+      <div class="primer">
     <div class="pcard">
       <div class="term">concepts</div>
-      <p><b>Compile-time contracts for template parameters.</b> A concept is a named
-         predicate over types. Writing <code>template&lt;renderable R&gt;</code> makes the
-         compiler check that <code>R</code> satisfies it and emit a readable error when it
-         doesn't. They replace opaque <code>enable_if</code>/SFINAE with clear, composable
-         constraints.</p>
+      <p>A concept is a named <b>compile-time contract</b> over a template parameter. Writing
+         <code>template&lt;renderable R&gt;</code> makes the compiler check <code>R</code>
+         satisfies it and emit a readable error when it doesn't — replacing opaque SFINAE.</p>
+      <pre><code>template&lt;class T&gt;
+concept Addable = requires(T a, T b){ a + b; };
+template&lt;Addable T&gt; T sum(T a, T b){ return a+b; }</code></pre>
+      <div class="cost"><b>Cost / pitfall:</b> over-constraining rejects valid uses; a concept
+        that's too loose hides errors until deep inside an instantiation anyway.</div>
     </div>
     <div class="pcard">
       <div class="term">std::ranges</div>
-      <p><b>Lazy, composable views over anything iterable.</b> A <i>range</i> is anything you
-         can loop over (container, view, array). The ranges library gives you
-         <code>filter / transform / take / drop</code> that <b>describe</b> work without doing
-         it until consumed; <code>ranges::to</code> materialises a view into a container.
-         Views are non-owning and O(1) to copy.</p>
+      <p>A <b>range</b> is anything iterable; ranges views (<code>filter / transform / take</code>)
+         are <b>lazy</b> — they describe work and run nothing until consumed.
+         <code>ranges::to</code> materialises a view into a container.</p>
+      <pre><code>auto sq = v | views::filter(is_even)
+                | views::transform([](int x){return x*x;})
+                | views::take(3);   // nothing runs yet
+auto out = sq | ranges::to&lt;std::vector&gt;;</code></pre>
+      <div class="cost"><b>Cost / pitfall:</b> views are <b>non-owning</b> — a view over a dead
+        container dangles; and lazy chains can hide O(n) work you didn't expect to run.</div>
     </div>
     <div class="pcard">
       <div class="term">coroutines</div>
-      <p><b>Functions that can suspend and resume, keeping their local state.</b> The compiler
-         turns one into a state machine plus a frame. They're the building block for
-         generators (<code>std::generator</code>), async tasks, and cooperative schedulers —
-         concurrency without threads.</p>
+      <p>Coroutines <b>suspend and resume</b> while keeping their local state; the compiler
+         rewrites one into a state machine plus a heap frame. They power generators
+         (<code>std::generator</code>), async tasks, and cooperative schedulers.</p>
+      <pre><code>std::generator&lt;int&gt; seq(){
+  for(int i=0;;++i) co_yield i;   // suspend, resume
+}
+for(int x : seq()) { /* pulled lazily */ }</code></pre>
+      <div class="cost"><b>Cost / pitfall:</b> each coroutine allocates a frame; awaitables and
+        symmetric transfer are subtle, and a forgotten <code>co_await</code>/<code>resume</code>
+        silently does nothing.</div>
     </div>
     <div class="pcard">
       <div class="term">consteval</div>
-      <p><b>Immediate functions: must run at compile time, never at runtime.</b> Used to build
-         compile-time DSLs, parsers, and lookups so the binary contains <b>answers</b>, not the
-         code to compute them. The extreme opposite of a runtime function.</p>
+      <p>A <code>consteval</code> (immediate) function <b>must</b> run at compile time and can
+         never be called at runtime. It lets you build compile-time DSLs and parsers so the
+         binary holds <b>answers</b>, not the code to compute them.</p>
+      <pre><code>consteval int square(int x){ return x*x; }
+constexpr int y = square(7);   // computed at compile time
+// square(runtimeVal) -&gt; hard compile error</code></pre>
+      <div class="cost"><b>Cost / pitfall:</b> heavy compile-time work bloats build time and can
+        blow constexpr recursion/evaluation limits — you pay in the compiler, not the binary.</div>
     </div>
     <div class="pcard">
       <div class="term">std::expected&lt;T,E&gt;</div>
-      <p><b>A value-or-error type.</b> Either it holds a <code>T</code> (<code>value()</code>)
-         or an <code>E</code> (<code>error()</code>) — "the optional that names why it's
-         empty." Pair it with <code>from_chars</code> for allocation-free parsing and monadic
-         chaining instead of exceptions for expected failures.</p>
+      <p><code>std::expected</code> holds <b>either a value or an error</b> — "the optional that
+         names why it's empty." Pair it with <code>from_chars</code> for allocation-free parsing
+         and monadic chaining instead of throwing for expected failures.</p>
+      <pre><code>std::expected&lt;int,Err&gt; parse(s);
+if(!parse) handle(parse.error());
+auto mapped = parse.and_then(validate);  // chains</code></pre>
+      <div class="cost"><b>Cost / pitfall:</b> calling <code>*e</code>/<code>e.value()</code> on
+        an error throws <code>bad_expected_access</code> — you must check first, or it bites.</div>
     </div>
     <div class="pcard">
       <div class="term">strong types (newtypes)</div>
-      <p><b>Wrap a scalar in a distinct type</b> (e.g. <code>struct Meters{double v;}</code>) so
-         the type system stops you mixing units or passing the wrong quantity. Zero-cost at
-         runtime; the safety is purely compile-time.</p>
+      <p>A strong type wraps a scalar in a distinct type (<code>struct Meters{double v;}</code>)
+         so the compiler stops you mixing units or passing the wrong quantity. The safety is
+         purely compile-time and free at runtime.</p>
+      <pre><code>struct Meters{ double v; };
+struct Seconds{ double v; };
+auto d = a_m + b_m;   // Meters + Meters only
+// Meters + Seconds  -&gt; compile error</code></pre>
+      <div class="cost"><b>Cost / pitfall:</b> every operation needs manual plumbing (no implicit
+        arithmetic), and forgetting an explicit conversion makes otherwise-fine code fail.</div>
     </div>
     <div class="pcard">
       <div class="term">atomics &amp; memory order</div>
-      <p><b>Lock-free, thread-safe operations with explicit ordering guarantees.</b> Each
-         operation carries a memory order (<code>relaxed / acquire / release / seq_cst</code>)
-         that controls what other threads are guaranteed to see. This is the foundation of
-         lock-free structures like an SPSC queue.</p>
+      <p>Atomics give <b>lock-free, thread-safe</b> operations with an explicit memory order
+         (<code>relaxed / acquire / release / seq_cst</code>) controlling what other threads are
+         guaranteed to see. This is the basis of lock-free structures like an SPSC queue.</p>
+      <pre><code>std::atomic&lt;int&gt; flag{0};
+data.store(42, std::memory_order_release);
+if(flag.load(std::memory_order_acquire)==1)
+  use(data);   // sees the store</code></pre>
+      <div class="cost"><b>Cost / pitfall:</b> wrong ordering = heisenbugs that pass 99% of the
+        time; <code>seq_cst</code> is safest but costs fences. Get the acquire/release pair right.</div>
     </div>
     <div class="pcard">
       <div class="term">RAII</div>
-      <p><b>Resource Acquisition Is Initialization.</b> Acquire a resource in a constructor,
-         release it in a destructor, so its lifetime is tied to an object's lifetime and it's
-         freed on <b>every</b> path — including exceptions. The answer to "how do you avoid
-         leaks?"</p>
+      <p>Resource Acquisition Is Initialization ties a resource's lifetime to an object's:
+         acquire in the constructor, release in the destructor, so it's freed on <b>every</b>
+         path — including exceptions. It's the answer to "how do you avoid leaks?"</p>
+      <pre><code>struct Lock {
+  std::mutex&amp; m;
+  Lock(std::mutex&amp; mm):m(mm){ m.lock(); }
+  ~Lock(){ m.unlock(); }
+  Lock(const Lock&amp;)=delete;   // move-only
+};</code></pre>
+      <div class="cost"><b>Cost / pitfall:</b> a resource grabbed <b>after</b> the constructor can
+        throw and leak; and a move that forgets to null the source double-releases.</div>
+    </div>
+      </div>
     </div>
   </div>
 </section>
