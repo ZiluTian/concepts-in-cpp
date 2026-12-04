@@ -1,21 +1,53 @@
-# 01 — Concepts-driven geometry (`geo`)
+# 01 — Concepts-driven geometry animation engine (`geo`)
 
-A small 2D/3D vector + shapes library used to teach **C++20 concepts** on a
-concrete domain. Every construct maps to a real interview question.
+A small **mini geometry animation engine** used to teach **C++20 concepts** on a
+concrete, *running* domain. Bodies carry local vertices plus kinematics
+(position / velocity / spin); the engine integrates them each fixed tick, bounces
+them off the bounds, and rasterises an ASCII frame. The engine is written against
+a concept (`renderable`), so it never names a concrete shape type — the same
+open/closed discipline a real renderer uses.
+
+Every construct maps to a real interview question.
 
 ## Concepts illustrated
 
 | # | Feature | Where |
 |---|---------|-------|
 | 1 | atomic vs. composite concepts (`scalar`) | `geo.hpp` §1 |
-| 2 | requires-expression concepts (`vec2_like`, `shape`) | `geo.hpp` §1 |
-| 3 | constrained functions (auto-constraints, `requires` clauses) | `geo.hpp` §3 |
-| 4 | `std::same_as` / `std::convertible_to` | `geo.hpp` §1, §3 |
-| 5 | three-way comparison `operator<=>` + MSVC defaulting quirk | `Vec2`/`Vec3` |
-| 6 | `if constexpr` vs. concept dispatch | `round_component`, `is_origin` |
-| 7 | partial ordering of constraints | `process` overloads |
-| 8 | SFINAE vs. concepts (error-message contrast) | `dot_sfinae` |
-| 9 | `static_assert` as compile-time proof | bottom of `geo.hpp` |
+| 2 | **requires-expression** concepts (`vec2_like`, `renderable`) | `geo.hpp` §1, §4 |
+| 3 | constrained functions + `requires` clauses (`rotate`, `distance`) | `geo.hpp` §3 |
+| 4 | `std::same_as` / `std::convertible_to` | `geo.hpp` §1, §4, §8 |
+| 5 | three-way comparison + the **MSVC defaulting quirk** | `Vec2::operator<=>` |
+| 6 | `if constexpr` compile-time branching (`quantize`) | `geo.hpp` §3 |
+| 7 | partial ordering of constraints (`damping` overloads) | `geo.hpp` §5 |
+| 8 | SFINAE vs. concepts (the `dot_sfinae` contrast) | `geo.hpp` §6 |
+| 9 | `static_assert` as compile-time proof | `geo.hpp` §8, tests |
+
+## The engine (the deep cut)
+
+```cpp
+template<class R>
+concept renderable = requires(const R& r) {
+    { r.vertices() } -> std::same_as<std::span<const Vec2<double>>>;
+};
+```
+
+`Body`, `Triangle`, and `Square` all satisfy `renderable`; the engine's
+`Scene` stores `Body`s, integrates them (`step`), and rasterises them (`frame`).
+Because the consumer is constrained by the concept, you can add a new shape type
+later **without touching the engine** — that is open/closed extension, enforced
+by the type system instead of by inheritance.
+
+The per-tick math is also concept-constrained: `rotate` works on any
+`vec2_like` (not just `Vec2`), and `distance` carries a `requires std::same_as`
+clause so a distance is only meaningful between identical point types.
+
+### The MSVC spaceship quirk
+
+`auto operator<=>(const Vec2&) = default;` is **ambiguous** for a struct with two
+comparable members (MSVC offers both the rewritten and synthesized forms and
+cannot rank them — C2610/C2666). The fix is a hand-written lexicographic
+comparison. This is a real, reproducible compiler limitation.
 
 ## Build & run (standalone)
 
@@ -26,18 +58,17 @@ ctest --test-dir build -C Release --output-on-failure
 .\build\Release\demo01.exe
 ```
 
-One-line no-CMake build:
+The demo prints the concept math, then steps the engine and rasterises a frame.
 
-```powershell
-cmd /c "call ""C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"" >NUL && cl /nologo /std:c++latest /EHsc /W4 main.cpp /I include /Fe:demo01.exe && demo01.exe"
-```
+## Key interview takeaways
 
-## The MSVC `operator<=>` quirk (interview talking point)
-
-`auto operator<=>(const Vec2&) = default;` fails on MSVC with C2610/C2666 for a
-struct that has two comparable members. The compiler offers both the *rewritten*
-(`0 < (a<=>b)`) and *synthesized* (`(b<=>a) < 0`) comparison forms and cannot rank
-them, so the call is ambiguous. Hand-writing the lexicographic spaceship
-(`if (auto c = x <=> o.x; c != 0) return c; return y <=> o.y;`) removes the
-ambiguity. This is a real, reproducible limitation — knowing *why* and *how* to
-work around it is exactly what separates a strong candidate.
+- **A concept is a compile-time contract.** `renderable<Body>` being true is a
+  fact the compiler checks, not a convention you hope holds.
+- **Concepts beat SFINAE** for readability: a violated constraint says
+  "`renderable<R>` is false", not a wall of substitution failures.
+- **Partial ordering** makes the *most* constrained overload win
+  (`floating_point` over `scalar`), which is how you dispatch on precision.
+- **`if constexpr`** discards the untaken branch entirely, so you can call
+  type-specific functions (like `std::round`) without SFINAE tricks.
+- **`static_assert` is a test that runs at compile time** — the build is the
+  first line of defence.

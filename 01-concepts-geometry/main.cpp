@@ -1,15 +1,16 @@
-// demo01 — runs the geo library and prints what each C++20 concept does.
+// demo01 — runs the mini geometry ANIMATION ENGINE and prints what each C++20
+// concept does along the way.
 //
-// NOTE: this build uses /std:c++latest in Release, where <cassert>'s assert()
-// compiles out (NDEBUG). So the "in-demo checks" below are a small always-active
-// checker (not assert) — they run in every configuration and make the process
-// exit non-zero if the library misbehaves. The exhaustive suite lives in
-// tests/test01.cpp (the CTest target).
+// NOTE: /std:c++latest in Release compiles assert() out (NDEBUG), so the
+// "in-demo checks" below are an always-active checker (not assert): the process
+// exits non-zero if the engine or the concept math misbehaves. The exhaustive
+// suite lives in tests/test01.cpp (the CTest target).
 #include "geo/geo.hpp"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
+#include <string>
 
 namespace {
 [[noreturn]] void check_failed(const char* cond) {
@@ -23,45 +24,72 @@ bool near(double a, double b) { return std::fabs(a - b) < 1e-9; }
 int main() {
     using namespace geo;
 
-    // --- concept-constrained math ------------------------------------------
+    // --- concept-constrained transform math --------------------------------
     const Vec2<double> a{3.0, 4.0};
     const Vec2<double> b{1.0, 2.0};
+    std::cout << "length(a)      = " << length(a)  << "\n";
+    std::cout << "dot(a,b)       = " << dot(a, b)  << "\n";
+    std::cout << "distance(a,b)  = " << distance(a, b) << "  (sqrt(8))\n";
 
-    std::cout << "length(a)        = " << length(a)          << "\n";
-    std::cout << "dot(a,b)         = " << dot(a, b)         << "\n";
-    std::cout << "distance(a,b)    = " << distance(a, b)    << "  (sqrt(8))\n";
-    std::cout << "is_origin(0,0)   = " << is_origin(Vec2<double>{0, 0}) << "\n";
-    std::cout << "round_component  = " << round_component(3.7)
-              << " / " << round_component(2) << "  (if-constexpr branch)\n";
+    // rotation matrix (the engine spins bodies with this)
+    const auto r90 = rotate(Vec2<double>{1.0, 0.0}, std::numbers::pi / 2);
+    std::cout << "rotate((1,0),90deg) = (" << r90.x << ", " << r90.y << ")\n";
+    DEMO_CHECK(near(r90.x, 0.0) && near(r90.y, 1.0));
+    DEMO_CHECK(near(length(rotate(a, 0.7)), length(a)));   // rotation preserves length
 
-    // --- three-way comparison (hand-written, constexpr spaceship) ----------
-    const Vec2<double> p{1, 2}, q{1, 3}, r{0, 9};
-    std::cout << "p < q  = " << (p < q)   << "\n";
-    std::cout << "p > r  = " << (p > r)   << "\n";
-    std::cout << "p == p = " << (p == p)  << "\n";
+    // if-constexpr branching
+    std::cout << "quantize(3.7,1)=" << quantize(3.7, 1.0)
+              << "   quantize(7,2)=" << quantize(7, 2) << "  (int snap)\n";
+    DEMO_CHECK(quantize(3.7, 1.0) == 4.0);
+    DEMO_CHECK(quantize(7, 2) == 6);
 
-    // --- shapes: open/closed extension via the `shape` concept --------------
-    std::cout << "circle(2)   = " << describe(Circle{2.0})          << "\n";
-    std::cout << "rect(2,3)   = " << describe(Rectangle{2.0, 3.0})  << "\n";
+    // partial ordering: more-constrained overload wins
+    std::cout << "damping(double)=" << damping(Vec2<double>{1, 1})
+              << "   damping(int)=" << damping(Vec2<int>{1, 1}) << "\n";
+    DEMO_CHECK(damping(Vec2<double>{1, 1}) == "float-damp");
+    DEMO_CHECK(damping(Vec2<int>{1, 1}) == "scalar-damp");
 
-    // --- partial ordering: more-constrained overload wins ------------------
-    std::cout << "process(Vec2<double>) = " << process(Vec2<double>{1, 1}) << "  (floating_point)\n";
-    std::cout << "process(Vec2<int>)    = " << process(Vec2<int>{1, 1})    << "  (scalar)\n";
-
-    // --- SFINAE twin still works (opaque errors if misused) -----------------
-    std::cout << "dot_sfinae(a,b)       = " << dot_sfinae(a, b) << "\n";
-
-    // --- in-demo checks (always active, unlike assert in Release) ----------
-    DEMO_CHECK(near(length(a), 5.0));
-    DEMO_CHECK(dot(a, b) == 11.0);
-    DEMO_CHECK(near(distance(a, b), std::sqrt(8.0)));   // {3,4}->{1,2}: dx=2,dy=2
-    DEMO_CHECK(is_origin(Vec2<double>{0, 0}));
-    DEMO_CHECK(round_component(3.7) == 4.0);
-    DEMO_CHECK(round_component(2) == 2);
-    DEMO_CHECK(p < q && p > r);
-    DEMO_CHECK(process(Vec2<double>{1, 1}) == "float-vec");
-    DEMO_CHECK(process(Vec2<int>{1, 1}) == "scalar-vec");
+    // SFINAE twin still works
     DEMO_CHECK(dot_sfinae(a, b) == 11.0);
+
+    // generic renderer over the `renderable` concept
+    std::cout << "describe(Triangle)=" << describe(Triangle{}) << "\n";
+    DEMO_CHECK(describe(Square{}).rfind("renderable(", 0) == 0);
+
+    // --- the ANIMATION ENGINE ----------------------------------------------
+    // Physics box 40x20; raster grid 40x20.
+    Scene scene(40.0, 20.0, 40, 20);
+
+    Body tri;   // spinning triangle (local verts scaled up)
+    tri.local = { {0, 0}, {6, 0}, {0, 6} };
+    tri.pos = {10, 10}; tri.vel = {4, 3}; tri.spin = 2.0;
+    scene.add(std::move(tri));
+
+    Body sq;    // drifting square
+    sq.local = { {0, 0}, {4, 0}, {4, 4}, {0, 4} };
+    sq.pos = {30, 5}; sq.vel = {-5, 2};
+    scene.add(std::move(sq));
+
+    DEMO_CHECK(scene.count() == 2);
+
+    // Integrate 10 fixed steps of dt=0.1 on the whole scene.
+    for (int i = 0; i < 10; ++i) scene.advance(0.1);
+
+    // Containment invariant: nothing escaped the bounds.
+    DEMO_CHECK(scene.all_inside());
+
+    // Exact kinematics on a lone free body (never touched a wall):
+    // pos == pos0 + vel*t.
+    Body f;
+    f.local = { {0, 0} };
+    f.pos = {0, 0}; f.vel = {10, 0};
+    for (int i = 0; i < 10; ++i) f.step(0.1, 40.0, 20.0);
+    DEMO_CHECK(near(f.pos.x, 10.0) && near(f.pos.y, 0.0));   // 10 * 0.1 * 10 = 10
+
+    // A frame rasterises (the engine "renders").
+    const std::string frame = scene.frame();
+    DEMO_CHECK(!frame.empty());
+    std::cout << "\nframe after 10 ticks (40x20):\n" << frame;
 
     std::cout << "demo01: all in-demo checks passed\n";
     return 0;

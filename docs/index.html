@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>concepts-in-cpp :: a modern C++ study book</title>
+<meta name="description" content="Eight self-contained, buildable C++20/23/26 chapters — concepts, ranges, coroutines, consteval, expected, lock-free concurrency, a capstone tinydb, and RAII. Each ships a self-checking demo and a CTest target." />
+<meta name="theme-color" content="#0b0f17" />
+<meta property="og:title" content="concepts-in-cpp" />
+<meta property="og:description" content="A techy, interview-prep study book of modern C++. 8 chapters · /W4 clean · CTest 8/8." />
+<meta property="og:type" content="website" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b0f17'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='16' font-weight='bold' fill='%2322d3ee' text-anchor='middle'%3E%2B%2B%3C/text%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,700;0,800;1,400&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css" />
+<style>
+  :root{
+    --bg:#0b0f17; --bg2:#0e1420; --panel:#0f1724; --panel2:#111c2b;
+    --border:#1d2a3a; --border2:#27384c;
+    --fg:#d7e3f2; --muted:#8294a8; --dim:#5b6b7d;
+    --cyan:#22d3ee; --cyan2:#67e8f9; --green:#4ade80; --green2:#86efac;
+    --amber:#fbbf24; --red:#f87171; --violet:#a78bfa;
+    --glow:0 0 18px rgba(34,211,238,.35);
+    --mono:'JetBrains Mono',ui-monospace,'Cascadia Code','SF Mono',Consolas,'Courier New',monospace;
+    --maxw:1120px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    background:var(--bg);color:var(--fg);font-family:var(--mono);
+    font-size:15px;line-height:1.65;-webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+  }
+  /* ambient background */
+  .bg{position:fixed;inset:0;z-index:-2;pointer-events:none;
+    background:
+      radial-gradient(900px 500px at 85% -10%, rgba(34,211,238,.10), transparent 60%),
+      radial-gradient(800px 500px at -10% 30%, rgba(74,222,128,.07), transparent 55%),
+      radial-gradient(700px 600px at 50% 120%, rgba(167,139,250,.08), transparent 60%);
+  }
+  .grid-overlay{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.5;
+    background-image:linear-gradient(rgba(120,150,180,.05) 1px,transparent 1px),
+                     linear-gradient(90deg,rgba(120,150,180,.05) 1px,transparent 1px);
+    background-size:44px 44px;
+    -webkit-mask-image:radial-gradient(ellipse 90% 70% at 50% 0%,#000 40%,transparent 100%);
+            mask-image:radial-gradient(ellipse 90% 70% at 50% 0%,#000 40%,transparent 100%);
+  }
+  .scanlines{position:fixed;inset:0;z-index:50;pointer-events:none;opacity:.05;
+    background:repeating-linear-gradient(0deg,rgba(255,255,255,.6) 0 1px,transparent 1px 3px);}
+  a{color:var(--cyan);text-decoration:none}
+  a:hover{color:var(--cyan2)}
+  code,pre{font-family:var(--mono)}
+  .wrap{max-width:var(--maxw);margin:0 auto;padding:0 22px}
+
+  /* nav */
+  nav{position:sticky;top:0;z-index:40;backdrop-filter:blur(10px);
+    background:rgba(11,15,23,.72);border-bottom:1px solid var(--border)}
+  .nav-in{display:flex;align-items:center;justify-content:space-between;height:58px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.5px}
+  .brand .dot{width:10px;height:10px;border-radius:50%;background:var(--cyan);box-shadow:var(--glow)}
+  .brand .path{color:var(--muted);font-weight:500}
+  .brand b{color:var(--fg)}
+  .nav-links{display:flex;gap:22px;align-items:center;font-size:13.5px}
+  .nav-links a{color:var(--muted)}
+  .nav-links a:hover{color:var(--cyan2)}
+  .nav-links .gh{display:inline-flex;align-items:center;gap:7px;color:var(--fg);
+    border:1px solid var(--border2);padding:7px 13px;border-radius:8px}
+  .nav-links .gh:hover{border-color:var(--cyan);color:var(--cyan2)}
+  @media(max-width:760px){.nav-links a:not(.gh){display:none}}
+
+  /* hero */
+  header{padding:64px 0 30px}
+  .hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:34px;align-items:center}
+  @media(max-width:900px){.hero-grid{grid-template-columns:1fr}}
+  .kicker{color:var(--green);font-size:13px;letter-spacing:2px;text-transform:uppercase;margin-bottom:14px}
+  .kicker::before{content:'// ';color:var(--dim)}
+  h1{font-size:clamp(34px,6vw,58px);line-height:1.05;font-weight:800;letter-spacing:-1px}
+  h1 .grad{background:linear-gradient(90deg,var(--cyan),var(--green));-webkit-background-clip:text;background-clip:text;color:transparent}
+  h1 .cpp{color:var(--amber)}
+  .tagline{color:var(--muted);margin:18px 0 22px;font-size:15.5px;max-width:52ch}
+  .tagline b{color:var(--fg)}
+  .badges{display:flex;flex-wrap:wrap;gap:9px;margin-bottom:26px}
+  .badge{font-size:12px;color:var(--fg);border:1px solid var(--border2);background:var(--panel);
+    padding:6px 11px;border-radius:999px;display:inline-flex;gap:7px;align-items:center}
+  .badge .g{color:var(--green)} .badge .c{color:var(--cyan)} .badge .a{color:var(--amber)}
+  .cta{display:flex;gap:13px;flex-wrap:wrap}
+  .btn{display:inline-flex;align-items:center;gap:9px;padding:12px 20px;border-radius:10px;
+    font-weight:700;font-size:14px;border:1px solid transparent;transition:.18s}
+  .btn.primary{background:linear-gradient(90deg,var(--cyan),#0ea5b7);color:#04121a;box-shadow:var(--glow)}
+  .btn.primary:hover{transform:translateY(-2px);box-shadow:0 6px 26px rgba(34,211,238,.45)}
+  .btn.ghost{border-color:var(--border2);color:var(--fg)}
+  .btn.ghost:hover{border-color:var(--cyan);color:var(--cyan2)}
+
+  /* terminal window */
+  .term{background:var(--panel);border:1px solid var(--border);border-radius:12px;
+    box-shadow:0 24px 60px rgba(0,0,0,.45);overflow:hidden}
+  .term-bar{display:flex;align-items:center;gap:8px;padding:11px 14px;background:var(--panel2);
+    border-bottom:1px solid var(--border)}
+  .term-bar .t{width:12px;height:12px;border-radius:50%}
+  .t.r{background:#ff5f57}.t.y{background:#febc2e}.t.g{background:#28c840}
+  .term-title{margin-left:10px;color:var(--dim);font-size:12.5px}
+  .term-body{padding:18px 18px 22px;font-size:13.5px;min-height:280px}
+  .term-body .ln{white-space:pre-wrap;word-break:break-word}
+  .prompt{color:var(--green)} .prompt::before{content:'➜ '}
+  .cmd{color:var(--fg)}
+  .out{color:var(--muted)}
+  .ok{color:var(--green)} .warn{color:var(--amber)} .err{color:var(--red)}
+  .c-cmt{color:var(--dim)} .c-kw{color:var(--violet)} .c-str{color:var(--green2)}
+  .c-num{color:var(--amber)} .c-fn{color:var(--cyan2)} .c-type{color:var(--cyan)}
+  .cursor{display:inline-block;width:8px;height:16px;background:var(--cyan);vertical-align:-2px;
+    animation:blink 1s steps(1) infinite;box-shadow:var(--glow)}
+  @keyframes blink{50%{opacity:0}}
+
+  /* sections */
+  section{padding:56px 0}
+  .sec-head{margin-bottom:30px}
+  .sec-head .lbl{color:var(--cyan);font-size:12.5px;letter-spacing:2px;text-transform:uppercase}
+  .sec-head .lbl::before{content:'## '}
+  .sec-head h2{font-size:clamp(24px,3.4vw,34px);font-weight:800;margin-top:8px;letter-spacing:-.5px}
+  .sec-head p{color:var(--muted);margin-top:10px;max-width:70ch}
+
+  /* stats strip */
+  .stats{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-top:8px}
+  @media(max-width:820px){.stats{grid-template-columns:repeat(2,1fr)}}
+  .stat{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:18px 16px;text-align:center}
+  .stat .v{font-size:26px;font-weight:800;color:var(--cyan)}
+  .stat .v.g{color:var(--green)} .stat .v.a{color:var(--amber)}
+  .stat .k{color:var(--muted);font-size:12px;margin-top:6px}
+
+  /* chapters grid */
+  .cards{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+  @media(max-width:760px){.cards{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:20px;
+    position:relative;transition:.18s;display:block}
+  .card:hover{transform:translateY(-3px);border-color:var(--border2);box-shadow:0 14px 40px rgba(0,0,0,.4)}
+  .card .num{position:absolute;top:16px;right:18px;font-size:30px;font-weight:800;color:var(--border2);line-height:1}
+  .card:hover .num{color:var(--cyan);opacity:.5}
+  .card h3{font-size:16.5px;font-weight:700;margin-bottom:4px;padding-right:54px}
+  .card h3 .hash{color:var(--cyan)}
+  .card .theme{color:var(--green);font-size:13px;margin-bottom:12px}
+  .card p{color:var(--muted);font-size:13px;margin-bottom:14px}
+  .tags{display:flex;flex-wrap:wrap;gap:7px}
+  .tag{font-size:11px;color:var(--cyan2);background:rgba(34,211,238,.08);border:1px solid rgba(34,211,238,.25);
+    padding:3px 9px;border-radius:6px}
+  .card .read{margin-top:14px;font-size:12.5px;color:var(--dim)}
+  .card:hover .read{color:var(--cyan)}
+
+  /* ---- in-depth chapter articles ---- */
+  .chapter{background:var(--panel);border:1px solid var(--border);border-radius:12px;margin-bottom:18px;overflow:hidden}
+  .chead{display:flex;align-items:center;gap:16px;padding:16px 22px;background:var(--panel2);border-bottom:1px solid var(--border)}
+  .cnum{font-size:26px;font-weight:800;color:var(--cyan);line-height:1}
+  .ctitle{font-size:16px;font-weight:700}
+  .ctheme{color:var(--green);font-size:12.5px;margin-top:2px}
+  .cread{margin-left:auto;font-size:12.5px;color:var(--dim);white-space:nowrap}
+  .cread:hover{color:var(--cyan2)}
+  .cbody{padding:22px 26px;font-size:14px}
+  .cbody .dim{color:var(--dim)}
+  .cbody h1{font-size:20px;margin:6px 0 14px;color:var(--fg)}
+  .cbody h2{font-size:17px;margin:22px 0 10px;color:var(--cyan2)}
+  .cbody h3{font-size:15px;margin:16px 0 8px;color:var(--fg)}
+  .cbody p{margin:0 0 12px;color:var(--muted)}
+  .cbody strong{color:var(--fg)}
+  .cbody a{color:var(--cyan)}
+  .cbody ul,.cbody ol{margin:0 0 14px 22px;color:var(--muted)}
+  .cbody li{margin-bottom:6px}
+  .cbody code{color:var(--cyan2);background:rgba(34,211,238,.08);padding:1px 6px;border-radius:5px;font-size:12.5px}
+  .cbody pre{background:#0a1119;border:1px solid var(--border);border-radius:10px;padding:14px 16px;overflow-x:auto;margin:0 0 14px}
+  .cbody pre code{background:transparent;padding:0}
+  .cbody table{border-collapse:collapse;width:100%;margin:0 0 16px;font-size:13px}
+  .cbody th,.cbody td{border:1px solid var(--border);padding:8px 10px;text-align:left;vertical-align:top}
+  .cbody th{background:var(--panel2);color:var(--fg)}
+  .cbody td{color:var(--muted)}
+  .cbody blockquote{border-left:3px solid var(--cyan);padding:6px 16px;margin:0 0 14px;color:var(--muted);background:rgba(34,211,238,.05)}
+  .cbody hr{border:none;border-top:1px solid var(--border);margin:18px 0}
+
+  /* ---- concepts primer ---- */
+  .primer{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+  @media(max-width:760px){.primer{grid-template-columns:1fr}}
+  .pcard{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:18px 20px}
+  .pcard .term{color:var(--cyan);font-weight:700;font-size:14.5px;margin-bottom:8px}
+  .pcard .term::before{content:'» ';color:var(--green)}
+  .pcard p{color:var(--muted);font-size:13px}
+  .pcard p b{color:var(--fg)}
+  .pcard code{color:var(--cyan2);background:rgba(34,211,238,.08);padding:1px 6px;border-radius:5px;font-size:12.5px}
+
+  /* study path */
+  .path{display:grid;grid-template-columns:repeat(8,1fr);gap:10px;margin-top:6px}
+  .node{background:var(--panel);border:1px solid var(--border);border-radius:10px;
+    padding:14px 10px;text-align:center;position:relative}
+  .node .n{font-size:12px;color:var(--dim)}
+  .node .t{font-size:12px;color:var(--fg);margin-top:5px;font-weight:600}
+  .node.cap{border-color:var(--amber)} .node.cap .n{color:var(--amber)}
+  .node.base{border-color:var(--green)} .node.base .n{color:var(--green)}
+  @media(max-width:980px){.path{grid-template-columns:repeat(4,1fr)}}
+  @media(max-width:560px){.path{grid-template-columns:repeat(2,1fr)}}
+  .path-note{color:var(--muted);font-size:13px;margin-top:18px}
+  .path-note b{color:var(--fg)}
+
+  /* code + demo blocks */
+  .split{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:860px){.split{grid-template-columns:1fr}}
+  .code-card{background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+  .code-card .hd{padding:10px 15px;border-bottom:1px solid var(--border);color:var(--dim);font-size:12.5px;
+    display:flex;justify-content:space-between;align-items:center;background:var(--panel2)}
+  .code-card .hd .file{color:var(--cyan2)}
+  .code-card pre{margin:0;padding:16px;overflow-x:auto;font-size:13px;line-height:1.6}
+  .code-card pre code{background:transparent;padding:0}
+  .hljs{background:transparent!important;padding:0!important}
+
+  /* notes */
+  .notes{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+  @media(max-width:760px){.notes{grid-template-columns:1fr}}
+  .note{background:var(--panel);border:1px solid var(--border);border-left:3px solid var(--amber);
+    border-radius:10px;padding:16px 18px}
+  .note .t{color:var(--amber);font-weight:700;font-size:13.5px;margin-bottom:8px}
+  .note p{color:var(--muted);font-size:13px}
+  .note code{color:var(--cyan2);background:rgba(34,211,238,.08);padding:1px 6px;border-radius:5px;font-size:12.5px}
+  .note.good{border-left-color:var(--green)} .note.good .t{color:var(--green)}
+
+  footer{border-top:1px solid var(--border);padding:34px 0 44px;margin-top:30px}
+  .foot{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;color:var(--dim);font-size:13px}
+  .foot .links{display:flex;gap:18px}
+  .foot a{color:var(--muted)} .foot a:hover{color:var(--cyan2)}
+  .foot .sig{color:var(--dim)}
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<div class="grid-overlay"></div>
+<div class="scanlines"></div>
+
+<nav>
+  <div class="wrap nav-in">
+    <div class="brand">
+      <span class="dot"></span>
+      <span class="path">~/</span><b>concepts-in-cpp</b>
+    </div>
+    <div class="nav-links">
+      <a href="#chapters">chapters</a>
+      <a href="#primer">primer</a>
+      <a href="#depth">in-depth</a>
+      <a href="#path">study-path</a>
+      <a href="#quickstart">quickstart</a>
+      <a href="#notes">field-notes</a>
+      <a class="gh" href="https://github.com/ZiluTian/concepts-in-cpp" target="_blank" rel="noopener">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+    </div>
+  </div>
+</nav>
+
+<header class="wrap">
+  <div class="hero-grid">
+    <div>
+      <div class="kicker">modern c++ · interview prep · study book</div>
+      <h1><span class="grad">concepts</span>-in-<span class="cpp">C<span class="cpp">++</span></span></h1>
+      <p class="tagline">
+        Eight self-contained chapters that teach C++20/23/26 <b>deeply</b> —
+        every claim proven <b>at compile time</b> with <b>static_assert</b> and
+        <b>at run time</b> with an always-on <b>DEMO_CHECK</b>. No external deps.
+        Built, tested, and run on real hardware.
+      </p>
+      <div class="badges">
+        <span class="badge"><span class="c">◆</span> C++20 / 23 / 26</span>
+        <span class="badge"><span class="g">✓</span> /W4 clean</span>
+        <span class="badge"><span class="g">✓</span> CTest 8/8</span>
+        <span class="badge"><span class="a">▲</span> MSVC 14.44</span>
+        <span class="badge"><span class="c">λ</span> header-only</span>
+      </div>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/ZiluTian/concepts-in-cpp" target="_blank" rel="noopener">Read the book on GitHub →</a>
+        <a class="btn ghost" href="#chapters">Browse chapters</a>
+      </div>
+    </div>
+    <div class="term">
+      <div class="term-bar">
+        <span class="t r"></span><span class="t y"></span><span class="t g"></span>
+        <span class="term-title">zsh — ~/concepts-in-cpp</span>
+      </div>
+      <div class="term-body" id="boot"></div>
+    </div>
+  </div>
+</header>
+
+<section class="wrap" id="stats">
+  <div class="stats">
+    <div class="stat"><div class="v">8</div><div class="k">chapters</div></div>
+    <div class="stat"><div class="v g">16</div><div class="k">build targets</div></div>
+    <div class="stat"><div class="v g">8/8</div><div class="k">ctest passed</div></div>
+    <div class="stat"><div class="v a">0</div><div class="k">warnings (/W4)</div></div>
+    <div class="stat"><div class="v">C++26</div><div class="k">/std:c++latest</div></div>
+  </div>
+</section>
+
+<section class="wrap" id="primer">
+  <div class="sec-head">
+    <div class="lbl">the ideas, in plain english</div>
+    <h2>A concepts primer before you dive in.</h2>
+    <p>Each chapter assumes a working mental model of these. Here's the short version
+       of what each one <b>is</b> and <b>why it exists</b> — the "explain it like I'm
+       interviewing" edition.</p>
+  </div>
+  <div class="primer">
+    <div class="pcard">
+      <div class="term">concepts</div>
+      <p><b>Compile-time contracts for template parameters.</b> A concept is a named
+         predicate over types. Writing <code>template&lt;renderable R&gt;</code> makes the
+         compiler check that <code>R</code> satisfies it and emit a readable error when it
+         doesn't. They replace opaque <code>enable_if</code>/SFINAE with clear, composable
+         constraints.</p>
+    </div>
+    <div class="pcard">
+      <div class="term">std::ranges</div>
+      <p><b>Lazy, composable views over anything iterable.</b> A <i>range</i> is anything you
+         can loop over (container, view, array). The ranges library gives you
+         <code>filter / transform / take / drop</code> that <b>describe</b> work without doing
+         it until consumed; <code>ranges::to</code> materialises a view into a container.
+         Views are non-owning and O(1) to copy.</p>
+    </div>
+    <div class="pcard">
+      <div class="term">coroutines</div>
+      <p><b>Functions that can suspend and resume, keeping their local state.</b> The compiler
+         turns one into a state machine plus a frame. They're the building block for
+         generators (<code>std::generator</code>), async tasks, and cooperative schedulers —
+         concurrency without threads.</p>
+    </div>
+    <div class="pcard">
+      <div class="term">consteval</div>
+      <p><b>Immediate functions: must run at compile time, never at runtime.</b> Used to build
+         compile-time DSLs, parsers, and lookups so the binary contains <b>answers</b>, not the
+         code to compute them. The extreme opposite of a runtime function.</p>
+    </div>
+    <div class="pcard">
+      <div class="term">std::expected&lt;T,E&gt;</div>
+      <p><b>A value-or-error type.</b> Either it holds a <code>T</code> (<code>value()</code>)
+         or an <code>E</code> (<code>error()</code>) — "the optional that names why it's
+         empty." Pair it with <code>from_chars</code> for allocation-free parsing and monadic
+         chaining instead of exceptions for expected failures.</p>
+    </div>
+    <div class="pcard">
+      <div class="term">strong types (newtypes)</div>
+      <p><b>Wrap a scalar in a distinct type</b> (e.g. <code>struct Meters{double v;}</code>) so
+         the type system stops you mixing units or passing the wrong quantity. Zero-cost at
+         runtime; the safety is purely compile-time.</p>
+    </div>
+    <div class="pcard">
+      <div class="term">atomics &amp; memory order</div>
+      <p><b>Lock-free, thread-safe operations with explicit ordering guarantees.</b> Each
+         operation carries a memory order (<code>relaxed / acquire / release / seq_cst</code>)
+         that controls what other threads are guaranteed to see. This is the foundation of
+         lock-free structures like an SPSC queue.</p>
+    </div>
+    <div class="pcard">
+      <div class="term">RAII</div>
+      <p><b>Resource Acquisition Is Initialization.</b> Acquire a resource in a constructor,
+         release it in a destructor, so its lifetime is tied to an object's lifetime and it's
+         freed on <b>every</b> path — including exceptions. The answer to "how do you avoid
+         leaks?"</p>
+    </div>
+  </div>
+</section>
+
+<section class="wrap" id="chapters">
+  <div class="sec-head">
+    <div class="lbl">the curriculum</div>
+    <h2>Eight chapters, one idea each — taught deeply.</h2>
+    <p>Each chapter is a standalone project: a motivating README, a header-only
+       library, a self-checking demo, and a CTest target. Click through to read it on GitHub.</p>
+  </div>
+  <div class="cards" id="cards"></div>
+</section>
+
+<section class="wrap" id="depth">
+  <div class="sec-head">
+    <div class="lbl">in depth</div>
+    <h2>Chapter by chapter, explained.</h2>
+    <p>The full teaching text for each chapter — motivation, mechanism, worked
+       examples, and the interview takeaways — rendered right here from the book.</p>
+  </div>
+  <div id="depth-list"></div>
+</section>
+
+<section class="wrap" id="path">
+  <div class="sec-head">
+    <div class="lbl">how to read it</div>
+    <h2>A study path, not a pile of files.</h2>
+  </div>
+  <div class="path" id="pathline"></div>
+  <p class="path-note">
+    Read in numeric order. <b>07 tinydb</b> is the <b>capstone</b> — it wears every earlier
+    concept at once. <b>08 RAII</b> is <b>foundational</b> (read it anytime). Short on time?
+    <b>05 expected</b> and <b>06 concurrency</b> are the highest-yield interview chapters.
+  </p>
+</section>
+
+<section class="wrap" id="quickstart">
+  <div class="sec-head">
+    <div class="lbl">get it running</div>
+    <h2>Clone, build, test — three commands.</h2>
+    <p>Every chapter also builds standalone. Verified on MSVC 14.44 where
+       <code style="color:var(--cyan2)">/std:c++latest</code> currently means C++26.</p>
+  </div>
+  <div class="split">
+    <div class="code-card">
+      <div class="hd"><span class="file">build the whole book</span><span>powershell</span></div>
+      <pre><code class="language-powershell">git clone https://github.com/ZiluTian/concepts-in-cpp.git
+cd concepts-in-cpp
+
+cmake -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Release
+ctest   --test-dir build -C Release --output-on-failure
+
+.\build\08-resource-management\Release\demo08.exe</code></pre>
+    </div>
+    <div class="code-card">
+      <div class="hd"><span class="file">a single chapter</span><span>powershell</span></div>
+      <pre><code class="language-powershell">cd 03-coroutines-scheduler
+
+cmake -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Release
+ctest   --test-dir build -C Release --output-on-failure
+.\build\Release\demo03.exe</code></pre>
+    </div>
+  </div>
+</section>
+
+<section class="wrap" id="demo">
+  <div class="sec-head">
+    <div class="lbl">it actually runs</div>
+    <h2>Every demo is a self-checking tour.</h2>
+    <p>Demos print what they prove and exit non-zero on the first failure.
+       This is real output from <code style="color:var(--cyan2)">demo08</code> (RAII).</p>
+  </div>
+  <div class="term">
+    <div class="term-bar">
+      <span class="t r"></span><span class="t y"></span><span class="t g"></span>
+      <span class="term-title">demo08.exe</span>
+    </div>
+    <div class="term-body" style="min-height:0">
+<div class="ln"><span class="out">S1: heap_buffer: 1000-int buffer, move, move-assignment; live blocks back to 0</span></div>
+<div class="ln"><span class="out">S2: exception safety: throw mid-scope, counter back to 0</span></div>
+<div class="ln"><span class="out">S3: file_handle: open/read/move/idempotent-close; open failure throws std::system_error</span></div>
+<div class="ln"><span class="out">S4: unique_ptr + custom deleters: 1 alloc / 1 free counted; FILE* closed by its fclose-deleter</span></div>
+<div class="ln"><span class="out">S5: strong parent&lt;-&gt;child cycle leaks (1,1); weak back-reference releases (0,0)</span></div>
+<div class="ln"><span class="out">S6: locks + scoped flag: released on early return and on exception</span></div>
+<div class="ln"><span class="ok">demo08: all in-demo checks passed</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="wrap" id="notes">
+  <div class="sec-head">
+    <div class="lbl">field notes</div>
+    <h2>The traps this book documents.</h2>
+    <p>Real MSVC / standard-library gotchas hit while building — the kind that
+       only show up when you actually compile and run. Each chapter's README has more.</p>
+  </div>
+  <div class="notes">
+    <div class="note">
+      <div class="t">from_chars rejects '+'</div>
+      <p><code>std::from_chars</code> only recognizes <code>'-'</code> (and only for signed
+         types). <code>parse_int&lt;int&gt;("+7")</code> is <b>valueless</b>, not 7. No leading
+         whitespace is skipped either.</p>
+    </div>
+    <div class="note">
+      <div class="t">expected default = value state</div>
+      <p>A default-constructed <code>std::expected&lt;T,E&gt;</code> (T not void) is the
+         <b>value</b> state, not "empty". Build a valueless one with
+         <code>std::unexpected(...)</code> instead.</p>
+    </div>
+    <div class="note">
+      <div class="t">bad_expected_access&lt;E&gt;</div>
+      <p><code>.value()</code> on a valueless <code>expected</code> throws
+         <code>std::bad_expected_access&lt;E&gt;</code> templated on the <b>error</b> type —
+         catch the wrong template arg and you get an uncaught terminate.</p>
+    </div>
+    <div class="note good">
+      <div class="t">the SPSC "full" test that hung</div>
+      <p>With monotonic counters, full is <code>tail - head == N - 1</code> — <b>not</b> the
+         textbook <code>tail + 1 == head</code> (which never fires, so a fill loop spins forever).
+         Fixed in chapter 06.</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap foot">
+    <div class="sig">concepts-in-cpp · a study book, built &amp; verified on MSVC 14.44</div>
+    <div class="links">
+      <a href="https://github.com/ZiluTian/concepts-in-cpp" target="_blank" rel="noopener">repository</a>
+      <a href="https://github.com/ZiluTian/concepts-in-cpp/blob/main/README.md" target="_blank" rel="noopener">README</a>
+      <a href="https://github.com/ZiluTian/concepts-in-cpp/stargazers" target="_blank" rel="noopener">stars</a>
+    </div>
+  </div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/powershell.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<script>
+// ---- chapter data -------------------------------------------------------
+const CHAPTERS = [
+  {n:"01",dir:"01-concepts-geometry",title:"concepts-geometry",theme:"Concepts-driven geometry",
+   explain:"A small 2D/3D geometry library (vectors, shapes) used as the vehicle to teach C++20 concepts end to end: what a concept is, how to constrain templates with concept and requires, and why concepts replace brittle SFINAE with readable, compile-time-checkable contracts.",
+   learn:["concept / requires","constrained templates","SFINAE vs concepts","overload ranking","static_assert proofs"]},
+  {n:"02",dir:"02-ranges-stream",title:"ranges-stream",theme:"Ranges data-stream engine",
+   explain:"Lazy data processing with ranges: pipelines that only describe work and run nothing until the result is consumed. Includes a custom sliding-window view, wired into the | pipeline exactly like a standard view, to show how the view protocol really works.",
+   learn:["lazy vs eager views","view protocol","range_adaptor_closure","views::chunk / join / zip","ranges::to"]},
+  {n:"03",dir:"03-coroutines-scheduler",title:"coroutines-scheduler",theme:"Coroutines: a task scheduler",
+   explain:"Cooperative concurrency from first principles: a hand-rolled task<T> coroutine type, awaitables (yield / sleep), a ready-queue scheduler with a virtual clock, a structured gather_group, and the pull-based std::generator as the modern counterpoint.",
+   learn:["coroutine_handle","symmetric transfer","awaitables","std::generator","task<T>"]},
+  {n:"04",dir:"04-consteval-dsl",title:"consteval-dsl",theme:"consteval DSL",
+   explain:"Computation moved into the compiler: consteval immediate functions build a compile-time DSL — strings, a type-level AST, a recursive-descent parser, integer sqrt — so the object file contains answers, not the code to find them.",
+   learn:["consteval","immediate functions","type-level AST","compile-time parsing","constexpr recursion"]},
+  {n:"05",dir:"05-expected-strong-types",title:"expected-strong-types",theme:"std::expected + strong types",
+   explain:"Error-as-value the C++23 way: std::expected fed by allocation-free from_chars, wrapped in strong (newtype) quantities and IDs so units can't be mixed, and chained with the monadic map / and_then / or_else combinators the standard intentionally doesn't ship.",
+   learn:["std::expected","std::unexpected","from_chars","newtype / strong types","monadic combinators"]},
+  {n:"06",dir:"06-concurrency-lockfree",title:"concurrency-lockfree",theme:"Lock-free SPSC + jthread pool",
+   explain:"Real concurrency: a lock-free single-producer/single-consumer ring buffer where the acquire/release memory ordering IS the synchronization, plus a jthread worker pool driven by stop_source / stop_token / stop_callback for cooperative cancellation.",
+   learn:["atomics & memory orders","release/acquire handshake","jthread","stop_token / stop_callback","cancellation"]},
+  {n:"07",dir:"07-capstone-tinydb",title:"capstone-tinydb",theme:"Capstone: tinydb",
+   explain:"The capstone: one fixed-shape table that wears every earlier concept at once — mdspan, spans, std::generator, expected on every fallible op, and a lock-free import queue — each as a different 'front door' to the same storage.",
+   learn:["std::mdspan","spans","std::generator","expected everywhere","SPSC + jthread"]},
+  {n:"08",dir:"08-resource-management",title:"resource-management",theme:"RAII & resource management",
+   explain:"The discipline that answers 'how do you avoid leaking memory / handles / locks?': RAII — acquire in a constructor, release in a destructor — with move-only guards, measurable live counters, custom deleters, and locks treated as resources.",
+   learn:["RAII","move-only semantics","unique_ptr custom deleters","shared_ptr / weak_ptr cycles","exception safety"]},
+];
+const PATH = ["01","02","03","04","05","06","07","08"];
+
+// ---- render chapters ----------------------------------------------------
+const cardsEl = document.getElementById('cards');
+const ghBase = "https://github.com/ZiluTian/concepts-in-cpp/tree/main/";
+cardsEl.innerHTML = CHAPTERS.map(c => `
+  <a class="card" href="${ghBase}${c.dir}" target="_blank" rel="noopener">
+    <div class="num">${c.n}</div>
+    <h3><span class="hash">#</span>${c.title}</h3>
+    <div class="theme">${c.theme}</div>
+    <p class="explain">${c.explain}</p>
+    <div class="learn-label">what it proves</div>
+    <div class="tags">${c.learn.map(t=>`<span class="tag">${t}</span>`).join('')}</div>
+    <div class="read">read the full chapter on github →</div>
+  </a>`).join('');
+
+// ---- in-depth chapter articles (rendered from the book) -----------------
+const RAW = "https://raw.githubusercontent.com/ZiluTian/concepts-in-cpp/main/";
+const depthEl = document.getElementById('depth-list');
+depthEl.innerHTML = CHAPTERS.map(c=>`
+  <article class="chapter">
+    <div class="chead">
+      <div class="cnum">${c.n}</div>
+      <div>
+        <div class="ctitle">${c.title}</div>
+        <div class="ctheme">${c.theme}</div>
+      </div>
+      <a class="cread" href="${ghBase}${c.dir}" target="_blank" rel="noopener">read on github →</a>
+    </div>
+    <div class="cbody" id="cbody-${c.n}"><span class="dim">loading chapter…</span></div>
+  </article>`).join('');
+async function loadChapter(c){
+  const body = document.getElementById('cbody-'+c.n);
+  try{
+    if(!window.marked) throw new Error('marked missing');
+    const res = await fetch(RAW + c.dir + '/README.md');
+    if(!res.ok) throw new Error('http '+res.status);
+    const md = await res.text();
+    body.innerHTML = marked.parse(md);
+    if(window.hljs) body.querySelectorAll('pre code').forEach(b=>hljs.highlightElement(b));
+  }catch(e){
+    body.innerHTML = `<p class="explain">${c.explain}</p>
+      <div class="learn-label">what it proves</div>
+      <div class="tags">${c.learn.map(t=>`<span class="tag">${t}</span>`).join('')}</div>`;
+  }
+}
+CHAPTERS.forEach(loadChapter);
+
+// ---- render study path --------------------------------------------------
+const pathEl = document.getElementById('pathline');
+pathEl.innerHTML = PATH.map(n=>{
+  const c = CHAPTERS.find(x=>x.n===n);
+  const cls = n==="07" ? "cap" : (n==="08" ? "base" : "");
+  return `<div class="node ${cls}"><div class="n">${n}</div><div class="t">${c.title}</div></div>`;
+}).join('');
+
+// ---- boot terminal typing ----------------------------------------------
+const BOOT = [
+  {p:true,  t:"whoami"},
+  {o:true,  t:"c++ interview-prep · a study book"},
+  {p:true,  t:"ls chapters/"},
+  {o:true,  t:"01-concepts-geometry   02-ranges-stream      03-coroutines-scheduler"},
+  {o:true,  t:"04-consteval-dsl       05-expected-strong-types"},
+  {o:true,  t:"06-concurrency-lockfree  07-capstone-tinydb    08-resource-management"},
+  {p:true,  t:"cmake --build build --config Release && ctest"},
+  {o:true,  t:"[build] 16/16 targets · 0 errors · 0 warnings", cls:"out"},
+  {o:true,  t:"100% tests passed out of 8", cls:"ok"},
+  {p:true,  t:"./build/Release/demo08.exe", },
+  {o:true,  t:"demo08: all in-demo checks passed", cls:"ok"},
+  {p:true,  t:"_", cursor:true},
+];
+const bootEl = document.getElementById('boot');
+let li = 0;
+function typeLine(){
+  if(li >= BOOT.length) return;
+  const b = BOOT[li++];
+  const div = document.createElement('div');
+  div.className = 'ln';
+  if(b.p){
+    div.innerHTML = `<span class="prompt"></span><span class="cmd"></span>` +
+                    (b.cursor ? `<span class="cursor"></span>` : '');
+    bootEl.appendChild(div);
+    const cmdEl = div.querySelector('.cmd');
+    const text = b.t === "_" ? "" : b.t;
+    let ci = 0;
+    const tick = ()=>{
+      if(ci <= text.length){
+        cmdEl.textContent = text.slice(0, ci++);
+        setTimeout(tick, 18);
+      } else {
+        setTimeout(typeLine, b.cursor ? 0 : 240);
+      }
+    };
+    tick();
+  } else {
+    div.innerHTML = `<span class="${b.cls||'out'}"></span>`;
+    bootEl.appendChild(div);
+    div.firstChild.textContent = b.t;
+    setTimeout(typeLine, 130);
+  }
+}
+typeLine();
+
+// ---- syntax highlighting (graceful if CDN blocked) ----------------------
+if(window.hljs){ hljs.highlightAll(); }
+</script>
+</body>
+</html>

@@ -1,218 +1,258 @@
-// geo.hpp — a concepts-driven geometry micro-library.
+// geo.hpp — a concepts-driven MINI GEOMETRY ANIMATION ENGINE.
 //
-// Goal: illustrate C++20 concepts on a small, concrete domain (2D/3D vectors
-// and shapes). Every idea below maps to a question you will actually be asked
-// in a C++ interview.
+// The domain changed from "static shapes" to a running engine: bodies carry
+// local vertices plus kinematics (position / velocity / spin), the engine
+// integrates them each tick, bounces them off the bounds, and rasterises an
+// ASCII frame. But the *teaching* is unchanged — every C++20 concept idea is
+// demonstrated on the engine's own math and shape abstraction:
 //
-//   1. atomic vs. composite concepts
-//   2. requires-expression concepts
-//   3. constrained functions (auto-constraints, `requires` clauses)
+//   1. atomic vs. composite concepts            (scalar)
+//   2. requires-expression concepts             (vec2_like, renderable)
+//   3. constrained functions / `requires`       (rotate, distance, damping)
 //   4. std::same_as / std::convertible_to
-//   5. three-way comparison (operator<=>) + the MSVC defaulting quirk
-//   6. `if constexpr` (compile-time branch) vs. concept dispatch
-//   7. partial ordering of constraints (which overload wins)
-//   8. SFINAE vs. concepts (why concepts win: error messages + clarity)
+//   5. three-way comparison + the MSVC defaulting quirk
+//   6. `if constexpr` compile-time branching    (quantize)
+//   7. partial ordering of constraints          (damping overloads)
+//   8. SFINAE vs. concepts                      (dot_sfinae contrast)
 //   9. static_assert as compile-time proof
+//
+// The engine is generic over any type that satisfies `renderable` (open/closed
+// extension), exactly how a real renderer would be written against a concept.
 #pragma once
 
 #include <concepts>
 #include <type_traits>
 #include <numbers>
 #include <cmath>
-#include <limits>
 #include <string>
+#include <vector>
+#include <array>
+#include <span>
+#include <utility>
 
 namespace geo {
 
 // ===========================================================================
-// 1) ATOMIC CONCEPTS — the indivisible building blocks.
+// 1) ATOMIC / COMPOSITE CONCEPTS
 // ===========================================================================
-
-// A "scalar" is any arithmetic type we are willing to do math with.
-// Composite: built from the standard library's atomic concepts.
 template<class T>
 concept scalar = std::floating_point<T> || std::integral<T>;
 
-// A type is "vec2_like" if it exposes readable `x` and `y` members whose
-// values convert to double. This is a requires-expression concept: the body
-// is a *requirements list*. Each `{ expr } -> C` line asserts that `expr` is
-// well-formed and that its type satisfies the type-constraint `C`.
+// A "vec2_like" exposes readable .x/.y convertible to double. This is a
+// requires-expression concept: the body is a requirements list.
 template<class T>
 concept vec2_like = requires(const T& v) {
     { v.x } -> std::convertible_to<double>;
     { v.y } -> std::convertible_to<double>;
 };
 
-// A "shape" is anything that reports an area and a perimeter as a double.
-// Note the nested constraint on the *return type* via `-> std::convertible_to`.
-template<class S>
-concept shape = requires(const S& s) {
-    { s.area() }       -> std::convertible_to<double>;
-    { s.perimeter() }  -> std::convertible_to<double>;
-};
-
 // ===========================================================================
-// 2) GEOMETRY TYPES
+// 2) THE VECTOR
 // ===========================================================================
-
 template<scalar T>
 struct Vec2 {
     T x{};
     T y{};
     static constexpr int dim = 2;
 
-    // MSVC QUIRK: `auto operator<=>(const Vec2&) = default;` is AMBIGUOUS for a
-    // struct with two comparable members (C2610/C2666). MSVC offers both the
-    // "rewritten" (0 < (a<=>b)) and the "synthesized" ((b<=>a) < 0) forms and
-    // cannot rank them. Hand-writing the lexicographic spaceship removes the
-    // ambiguity. This is a real, reproducible compiler limitation worth knowing.
+    // MSVC QUIRK: `= default` spaceship is AMBIGUOUS for two comparable members
+    // (C2610/C2666). Hand-write the lexicographic comparison. Real quirk.
     constexpr auto operator<=>(const Vec2& o) const {
         if (auto c = x <=> o.x; c != 0) return c;
         return y <=> o.y;
     }
     constexpr bool operator==(const Vec2& o) const { return x == o.x && y == o.y; }
-};
 
-template<scalar T>
-struct Vec3 {
-    T x{};
-    T y{};
-    T z{};
-    static constexpr int dim = 3;
-
-    constexpr auto operator<=>(const Vec3& o) const {
-        if (auto c = x <=> o.x; c != 0) return c;
-        if (auto c = y <=> o.y; c != 0) return c;
-        return z <=> o.z;
-    }
-    constexpr bool operator==(const Vec3& o) const { return x == o.x && y == o.y && z == o.z; }
-};
-
-// ---------------------------------------------------------------------------
-// Shapes that satisfy the `shape` concept.
-// ---------------------------------------------------------------------------
-struct Circle {
-    double radius{};
-    double area()      const { return std::numbers::pi * radius * radius; }
-    double perimeter() const { return 2 * std::numbers::pi * radius; }
-};
-
-struct Rectangle {
-    double w{};
-    double h{};
-    double area()      const { return w * h; }
-    double perimeter() const { return 2 * (w + h); }
+    constexpr Vec2 operator+(const Vec2& o) const { return {x + o.x, y + o.y}; }
+    constexpr Vec2 operator-(const Vec2& o) const { return {x - o.x, y - o.y}; }
+    constexpr Vec2 operator*(T s)         const { return {x * s, y * s}; }
+    friend constexpr Vec2 operator*(T s, const Vec2& v) { return {v.x * s, v.y * s}; }
 };
 
 // ===========================================================================
-// 3) CONSTRAINED FUNCTIONS
+// 3) CONSTRAINED TRANSFORMS  (the engine's per-tick math)
 // ===========================================================================
-
-// Auto-constraint: `scalar T` is sugar for `template<scalar T>`. The
-// constraint participates in overload resolution; a violation is a hard,
-// readable error (contrast the SFINAE twin at the bottom).
 template<scalar T>
 constexpr double length(const Vec2<T>& v) {
-    return std::sqrt(v.x * v.x + v.y * v.y);
+    return std::sqrt(static_cast<double>(v.x) * v.x + static_cast<double>(v.y) * v.y);
 }
 
-// Same auto-constraint; returns T so integer dot products stay exact.
 template<scalar T>
 constexpr T dot(const Vec2<T>& a, const Vec2<T>& b) {
     return a.x * b.x + a.y * b.y;
 }
 
-// `requires` clause: adds a constraint *beyond* the auto-constraints. We need
-// the two points to be the same type before a distance is meaningful.
+// `requires` beyond the auto-constraints: distance needs identical point types.
 template<vec2_like A, vec2_like B>
     requires std::same_as<A, B>
 constexpr double distance(const A& p, const B& q) {
-    double dx = static_cast<double>(p.x - q.x);
-    double dy = static_cast<double>(p.y - q.y);
+    double dx = static_cast<double>(p.x) - static_cast<double>(q.x);
+    double dy = static_cast<double>(p.y) - static_cast<double>(q.y);
     return std::sqrt(dx * dx + dy * dy);
 }
 
-// Constrained on duck-typed "has x and y" types, not on Vec2 specifically.
+// Rotation matrix applied to any vec2_like (not just Vec2) — the engine spins
+// bodies with this. Returns Vec2<double>.
 template<vec2_like V>
-constexpr bool is_origin(const V& v) {
-    return v.x == 0 && v.y == 0;
+constexpr Vec2<double> rotate(const V& v, double rad) {
+    const double c = std::cos(rad), s = std::sin(rad);
+    const double dx = static_cast<double>(v.x), dy = static_cast<double>(v.y);
+    return {dx * c - dy * s, dx * s + dy * c};
 }
 
-// `if constexpr`: a compile-time branch. When this template is instantiated
-// for a specific T, `std::is_integral_v<T>` is a constant expression, so the
-// compiler DISCARDS the other branch entirely — it is not even instantiated.
-// That is why the floating-point branch may call `std::round`, which does not
-// exist for integral types: the compiler never tries to build it for an int.
-// (Note: `if constexpr` does not need a `constexpr` function; it only needs a
-// constant-expression condition, which template parameters provide.)
+// `if constexpr`: integral types snap exactly; floating types round. The
+// discarded branch is never instantiated, so std::round is only built for double.
 template<scalar T>
-T round_component(const T& v) {
+T quantize(const T& v, T grid) {
     if constexpr (std::is_integral_v<T>) {
-        return v;  // already integral: nothing to round
+        return (v / grid) * grid;
     } else {
-        return static_cast<T>(std::round(static_cast<double>(v)));  // double-only
+        return static_cast<T>(std::round(static_cast<double>(v) / static_cast<double>(grid))
+                              * static_cast<double>(grid));
     }
 }
 
-// A generic function constrained by the `shape` concept. Any type exposing
-// area()/perimeter() works — open/closed extension.
-template<shape S>
-std::string describe(const S& s) {
-    return "shape(area=" + std::to_string(s.area())
-         + ", perimeter=" + std::to_string(s.perimeter()) + ")";
+// ===========================================================================
+// 4) THE SHAPE ABSTRACTION — a concept the ENGINE is written against
+// ===========================================================================
+// Anything that hands back its local vertices as a span of Vec2<double> is
+// renderable. Body, Triangle, Square all satisfy it; a generic consumer works
+// on all of them (open/closed extension — the renderer never names a type).
+template<class R>
+concept renderable = requires(const R& r) {
+    { r.vertices() } -> std::same_as<std::span<const Vec2<double>>>;
+};
+
+struct Triangle {
+    std::array<Vec2<double>, 3> v{{ {0, 0}, {1, 0}, {0, 1} }};
+    std::span<const Vec2<double>> vertices() const {
+        return std::span<const Vec2<double>>(v.data(), v.size());
+    }
+};
+
+struct Square {
+    std::array<Vec2<double>, 4> v{{ {0, 0}, {1, 0}, {1, 1}, {0, 1} }};
+    std::span<const Vec2<double>> vertices() const {
+        return std::span<const Vec2<double>>(v.data(), v.size());
+    }
+};
+
+// Generic consumer constrained by the concept — works on any renderable.
+template<renderable R>
+std::string describe(const R& r) {
+    return "renderable(vertices=" + std::to_string(r.vertices().size()) + ")";
 }
 
 // ===========================================================================
-// 4) PARTIAL ORDERING OF CONSTRAINTS
+// 5) PARTIAL ORDERING OF CONSTRAINTS
 // ===========================================================================
-// When two function templates are both viable for a call, the MORE CONSTRAINED
-// one wins. `std::floating_point<T>` is a stricter constraint than
-// `scalar<T>`, so a Vec2<double> resolves to the floating-point overload and a
-// Vec2<int> falls through to the scalar one. This is genuine constraint
-// partial ordering (both are templates), not template-vs-non-template.
+// floating_point is stricter than scalar, so Vec2<double> picks the float
+// overload and Vec2<int> falls through to the scalar one.
 template<scalar T>
-std::string process(const Vec2<T>& v) {
-    (void)v;
-    return "scalar-vec";
-}
+std::string damping(const Vec2<T>&) { (void)sizeof(T); return "scalar-damp"; }
 
 template<std::floating_point T>
-std::string process(const Vec2<T>& v) {
-    (void)v;
-    return "float-vec";
-}
+std::string damping(const Vec2<T>&) { (void)sizeof(T); return "float-damp"; }
 
 // ===========================================================================
-// 5) SFINAE vs. CONCEPTS — the "why" contrast.
+// 6) SFINAE vs. CONCEPTS — the contrast (opaque vs. readable errors)
 // ===========================================================================
-// The SFINAE version below does the same job as `dot`, but with the classic
-// enable_if idiom. If you call it with a non-scalar, the compiler dumps a wall
-// of "substitution failure in deduced contexts" (SFINAE is opaque). The
-// concepts version (`dot` above) instead says, plainly: "constraints not
-// satisfied: geo::scalar<T> is false". Concepts are the modern, readable way.
 template<class T, class = std::enable_if_t<std::is_arithmetic_v<T>>>
 T dot_sfinae(const Vec2<T>& a, const Vec2<T>& b) {
     return a.x * b.x + a.y * b.y;
 }
 
 // ===========================================================================
-// 6) COMPILE-TIME PROOF
+// 7) THE ANIMATION ENGINE
 // ===========================================================================
-// These static_asserts are the "tests" that run at compile time. If any
-// constraint is wrong, the build fails here — before a single line runs.
+// A body = local vertices + kinematics. step() integrates and bounces; world()
+// applies the rotation matrix + translation. The engine owns many bodies and
+// rasterises frames.
+struct Body {
+    std::vector<Vec2<double>> local;
+    Vec2<double> pos{}, vel{};
+    double angle{0.0};   // radians
+    double spin{0.0};    // radians / second
+
+    std::span<const Vec2<double>> vertices() const {
+        return std::span<const Vec2<double>>(local.data(), local.size());
+    }
+
+    // One fixed-timestep tick: integrate, then reflect off the bounds.
+    void step(double dt, double w, double h) {
+        pos = pos + vel * dt;
+        angle += spin * dt;
+        if (pos.x < 0.0) { pos.x = 0.0; vel.x = -vel.x; }
+        if (pos.x > w)   { pos.x = w;   vel.x = -vel.x; }
+        if (pos.y < 0.0) { pos.y = 0.0; vel.y = -vel.y; }
+        if (pos.y > h)   { pos.y = h;   vel.y = -vel.y; }
+    }
+
+    // World-space vertices: rotate each local vertex, then translate.
+    std::vector<Vec2<double>> world() const {
+        std::vector<Vec2<double>> out;
+        out.reserve(local.size());
+        for (const auto& p : local) out.push_back(rotate(p, angle) + pos);
+        return out;
+    }
+};
+static_assert(renderable<Body>);
+static_assert(renderable<Triangle>);
+static_assert(renderable<Square>);
+static_assert(!renderable<int>);
+
+class Scene {
+    std::vector<Body> bodies_;
+    double w_, h_;
+    int    gw_, gh_;
+
+public:
+    Scene(double w, double h, int gw, int gh) : w_(w), h_(h), gw_(gw), gh_(gh) {}
+
+    void add(Body b) { bodies_.push_back(std::move(b)); }
+    std::size_t count() const { return bodies_.size(); }
+
+    void advance(double dt) {
+        for (auto& b : bodies_) b.step(dt, w_, h_);
+    }
+
+    // Rasterise every world vertex into an ASCII grid (a crude "renderer").
+    std::string frame() const {
+        std::vector<std::string> grid(gh_, std::string(gw_, ' '));
+        for (const auto& b : bodies_) {
+            for (const auto& v : b.world()) {
+                const int cx = static_cast<int>(std::lround(v.x));
+                const int cy = static_cast<int>(std::lround(v.y));
+                if (cx >= 0 && cx < gw_ && cy >= 0 && cy < gh_) grid[cy][cx] = '*';
+            }
+        }
+        std::string s;
+        for (auto& row : grid) { s += row; s += '\n'; }
+        return s;
+    }
+
+    // True when every world vertex stays inside the physics bounds (a culling /
+    // containment invariant the demo and test both check).
+    bool all_inside() const {
+        for (const auto& b : bodies_)
+            for (const auto& v : b.world())
+                if (v.x < -1e-9 || v.x > w_ + 1e-9 || v.y < -1e-9 || v.y > h_ + 1e-9)
+                    return false;
+        return true;
+    }
+};
+
+// ===========================================================================
+// 8) COMPILE-TIME PROOFS
+// ===========================================================================
 static_assert(scalar<double>);
 static_assert(scalar<int>);
-static_assert(scalar<float>);
-static_assert(scalar<bool>);                    // bool is an integral type
 static_assert(!scalar<std::string>);
 static_assert(vec2_like<Vec2<double>>);
 static_assert(vec2_like<Vec2<int>>);
-static_assert(shape<Circle>);
-static_assert(shape<Rectangle>);
+static_assert(!vec2_like<int>);
 static_assert(std::same_as<Vec2<double>, Vec2<double>>);
-static_assert(!std::same_as<Vec2<double>, Vec2<float>>);
 static_assert(std::convertible_to<int, double>);
-// Three-way comparison is a compile-time-usable relation:
 static_assert(Vec2<double>{1, 2} <  Vec2<double>{1, 3});
 static_assert(Vec2<double>{2, 0} >  Vec2<double>{1, 9});
 static_assert(Vec2<int>{0, 0} == Vec2<int>{0, 0});
