@@ -113,6 +113,15 @@ constexpr num<V> lit() noexcept { return {}; }   // <- lit<2>() has type num<2>
 constexpr auto e14 = lit<2>() + lit<3>() * lit<4>();   // 2 + (3*4) == 14
 ```
 
+Reading `template<int V> constexpr num<V> lit() noexcept`, part by part:
+
+1. `template<int V>` declares a template whose parameter is a *value* — an `int`, not a
+   type. Nothing is deduced: the caller spells the argument at the use site, `lit<2>()`.
+2. `num<V>` is a distinct empty type for each different `V`; the value lives inside the
+   type as `static constexpr int v = V` — the header's one-line definition of `num`.
+3. `lit<V>()` just returns a default-constructed `num<V>`: the function exists so the leaf
+   can be built with `<>` syntax, and the expression `lit<2>()` *is* the tree's leaf.
+
 **Check:** why is the leaf `lit<2>()` and not `lit(2)`? → *A type may depend only on
 template parameters, never on function arguments. The value 2 must enter via `lit<2>` —
 that's the price of "the expression is its type": the DSL is spelled with `<>`.*
@@ -134,6 +143,19 @@ template<class A, class B>
 constexpr add<A, B> operator+(A, B) { return {}; }   // <- returns a TYPE, computes nothing
 ```
 
+Reading the gate, part by part:
+
+1. `concept ast = ...` names a compile-time boolean predicate over types: `ast<T>` is
+   `true` or `false`, decided without instantiating anything.
+2. `requires { T::v; }` is a **requires-expression**: a probe asking "does the name `T::v`
+   resolve to something valid?" — a true/false answer, no error, no instantiation. The
+   `||` combines the two probes: leaf-or-node.
+3. The lone `requires ast<A> && ast<B>` line under the template header is a **trailing
+   requires-clause**: it constrains the `operator+` below it, so this overload only
+   participates in overload resolution when both operands are AST nodes.
+4. Net effect: plain `int` fails both probes, so `2 + 3` keeps the built-in `+`; the DSL's
+   `+` only ever sees `num`/`add`/… nodes.
+
 **Check:** what happens to `lit<2>() + 3`? → *Compile error. `int` has neither `::v` nor
 `::tag`, so `ast<int>` is false, the DSL's `operator+` is not viable, and the built-in one
 can't take a class-type left operand. The concept turns "no runtime values in the DSL"
@@ -152,6 +174,9 @@ constant-evaluation work (MSVC exposes them as `/constexpr:depth` and `/constexp
 *measure* the tree: `depth<E>` (leaf = 1, node = 1 + max child) is proven by
 `static_assert(depth<add<num<2>, mul<num<3>, num<4>>>>::value == 3);`.
 
+The answer lives in the type: `depth<E>` exposes the compile-time integer as a static
+member named `value`, which is why the proof reads `depth<...>::value`.
+
 ```cpp
 template<class E>
 constexpr int eval() {
@@ -166,6 +191,22 @@ constexpr int eval() {
     }
 }
 ```
+
+Reading the interpreter's dense line, inside out:
+
+1. `if constexpr (cond)` is a compile-time `if`: the condition must be a constant
+   expression, and the branch that is false for the current `E` is *discarded* — not
+   instantiated — so one function can walk leaves and nodes whose members differ.
+2. `requires { ... }` is again a requires-expression (§4.5) — a yes/no probe — but its
+   body holds a *compound requirement*: `{ E::v } -> std::convertible_to<int>;`. The inner
+   braces `{ E::v }` wrap the expression being probed; `-> std::convertible_to<int>` adds
+   a second condition: that expression's type must convert to `int`. The whole probe asks
+   "does `E` have a member `v` convertible to `int`?" — true exactly for `num` leaves.
+3. `typename E::left` — because `E` is a template parameter, `E::left` is a *dependent*
+   name; `typename` tells the compiler it names a type, not a static member.
+4. The recursion evaluates both children and combines them with the node's operator:
+   `eval<typename E::left>() + eval<typename E::right>()` — the tree is walked top-down,
+   one node per instantiation.
 
 **Check:** why is `eval` `constexpr` rather than `consteval`, when everything else in the
 DSL is immediate? → *An interpreter should be usable in both worlds: the header folds it
@@ -192,6 +233,9 @@ tighter), and left-associativity comes from the loop folding left.
         return r.ok ? result<int>(-r.value) : r;
     }
 ```
+
+The `result<int>` in the snippet is the hand-rolled `{ok, value}` return type — §4.8 gives
+it its own section.
 
 **Check:** why does `2+3*4` give 14 and not 20? → *`parse_expr` delegates each operand to
 `parse_term`, which only returns when it sees something other than `*` or `/`.
@@ -282,6 +326,12 @@ variable: `isqrt` is `consteval`, so passing a policy by value at runtime is a c
 error. Combined with `if constexpr` this is a strategy pattern with no branch, no vtable,
 no policy object: the choice is a type-level decision, and the losing algorithm isn't even
 instantiated.
+
+Reading `template<policy P>`: like §4.4's `int V`, `P` is a *value* template parameter —
+not a type parameter — so the caller spells the constant inside `<>`
+(`isqrt<policy::newton>(100u)`), and each distinct `P` instantiates its own copy of the
+function. The `if constexpr (P == policy::newton)` inside then discards the losing branch
+at compile time (§4.6).
 
 ```cpp
 template<policy P>   // <- the algorithm is a TEMPLATE ARGUMENT: no runtime choice exists

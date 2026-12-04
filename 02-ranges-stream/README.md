@@ -31,6 +31,11 @@ auto pipeline = nums
     | std::ranges::views::take(3);   // <- a description of work, not work
 ```
 
+Reading the pipe piece by piece:
+1. `views::filter(pred)` — a *call* that builds an adaptor object (a "closure") with `pred` captured inside; it does not touch `nums` yet.
+2. `nums | adaptor` — the pipe operator `operator|` feeds `nums` into the adaptor and returns a new lazy view; each `|` adds one stage.
+3. So `pipeline` is the view you get after routing `nums` through filter → transform → take — a description, not data (§2.10 shows how a custom stage plugs in the same way).
+
 **Check:** what has the program computed by the time `pipeline` exists? → *Nothing.
 `pipeline` is a lightweight view object borrowing `nums`; not one lambda call has
 happened. Work happens only when something consumes the range (§2.2, §2.3).*
@@ -68,6 +73,12 @@ for (int x : owned) std::cout << x << " ";
 std::cout << " (sum " << stream::sum(owned) << ")\n";
 DEMO_CHECK(owned.size() == 3 && owned[0] == 4 && owned[1] == 16 && owned[2] == 36);
 ```
+
+Reading `pipeline | std::ranges::to<std::vector>()` piece by piece:
+1. `std::ranges::to` — a customization point (a function-like object) that finishes a pipeline by building a container from it.
+2. `<std::vector>` — an *explicit template argument* naming the target container type to build.
+3. The trailing `()` — mandatory when `to` is the right operand of `|`; it completes the `to<...>` call and yields the pipeable adaptor.
+4. Piping `pipeline` into it iterates the view once and inserts each surviving element into a fresh `std::vector`.
 
 **Check:** why can't `owned` just be an alias for `pipeline`? → *`pipeline` borrows
 `nums` — it's a description, not storage. `to<std::vector>()` copies the three surviving
@@ -172,6 +183,10 @@ bool operator==(const const_iterator& o) const { return i == o.i; }
 auto operator<=>(const const_iterator& o) const { return i <=> o.i; }
 ```
 
+About the final line, `auto operator<=>(const const_iterator& o) const { return i <=> o.i; }`:
+1. `<=>` is C++20's three-way comparison operator; `i <=> o.i` compares the two window indices and yields an ordering result.
+2. `auto` lets the compiler deduce that result's type — `std::strong_ordering` here, since `i` and `o.i` are integers — so no ordering type has to be named.
+
 **Check:** what does one `++it` cost, and what does that buy you? → *One integer
 increment. The window itself materializes only on dereference — and even then just as a
 span header. That's why the view is O(1) to copy and composes inside bigger pipelines.*
@@ -246,6 +261,12 @@ auto sum(const R& r) {   // <- weakest concept a fold needs: container OR view
     return acc;
 }
 ```
+
+Reading the template line by line:
+1. `template<std::ranges::input_range R>` — `R` is *deduced* from the argument and constrained by the concept `input_range`; the concept name sits where `class` would.
+2. `auto sum(...)` — the return type is *deduced* from `return acc;` below, not written out.
+3. `using Value = std::ranges::range_value_t<R>;` — a type alias: `range_value_t<R>` names the element type of `R` (`int` for a `std::vector<int>`), and `Value` gives it a short name.
+4. `acc` starts as `Value{}` and accumulates, so `sum` hands back the element type.
 
 **Check:** why constrain on `input_range` rather than `forward_range` or a container? → *
 `input_range` promises only that you can iterate once forward — the minimum a fold

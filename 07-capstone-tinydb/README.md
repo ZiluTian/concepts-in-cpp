@@ -33,6 +33,17 @@ enum class err {
 };
 ```
 
+Reading the schema declaration, keyword by keyword:
+
+1. `constexpr std::size_t ROWS = 16;` is a **constant**: its value is fixed at compile
+   time, so it is usable wherever a constant expression is required — array sizes, and
+   template arguments like §7.3's `extents_t`.
+2. `inline` (C++17) makes the variable's *definition* legal in more than one translation
+   unit: this header is included from several `.cpp` files, and without `inline` the
+   linker would see the same definition twice.
+3. Together: `ROWS`/`COLS` are compile-time constants defined once per program — every
+   type below can bake them into its own type.
+
 **Check:** why are `ROWS`/`COLS` `inline constexpr` globals instead of constructor
 arguments? → *Because the shape must be part of the **type**: §7.3's
 `std::extents<std::size_t, ROWS, COLS>` bakes 16×4 into every view, so strides and
@@ -59,6 +70,19 @@ struct row_view {
 row_view row(std::size_t r) const { return row_view{buf_.data(), r}; }
 ```
 
+The accessor, read part by part:
+
+1. `int operator[](std::size_t c) const` is a member function *named with an operator*:
+   it is what the compiler calls when you write `rv[c]` — `rv[c]` means
+   `rv.operator[](c)`.
+2. The parameter `c` is the column index; the body computes `data[c * ROWS + r]`, the
+   strided read that *is* this section's layout, and hands the cell back as an `int`.
+3. The trailing `const` marks it a read-only accessor — the view never writes through
+   it.
+4. The last line, `row_view{buf_.data(), r}`, is **aggregate initialization**: the two
+   members `data` and `r` are filled in declaration order, and `row(r)` is the factory
+   that builds one.
+
 **Check:** why can't `row(r)` return a `std::span<const int>` the way `column(c)`
 will? → *A span is a pointer + length over **contiguous** memory. In column-major
 storage a row's cells are `ROWS` ints apart — there is nothing contiguous to point
@@ -84,6 +108,21 @@ md_const_t cview() const { return md_const_t{buf_.data(), extents_t{}}; }
 md_mut_t   mview()       { return md_mut_t{buf_.data(), extents_t{}}; }
 ```
 
+Reading the aliases, template argument by template argument:
+
+1. `std::extents<IndexType, Extents...>` describes a multidimensional **shape**: its
+   first template argument is the *index type* — here `std::size_t`, the integer type
+   used for indexing — and each following argument is one *extent*, the size of one
+   dimension.
+2. So `std::extents<std::size_t, ROWS, COLS>` reads "2 dimensions, 16 rows × 4 columns,
+   indexed by `std::size_t`" — the schema as a type, baked in at compile time.
+3. `std::mdspan<Element, Extents, Layout>` is the view over the raw storage: the element
+   type (`const int` / `int`) says what one index addresses, `extents_t` supplies the
+   shape, and `std::layout_left` is the *layout policy* — column-major (§7.2).
+4. The constructors show the remaining input: `md_const_t{buf_.data(), extents_t{}}`
+   passes the data pointer plus a default-constructed `extents_t{}` — for static
+   extents, that default *is* the fixed 16×4 shape.
+
 Now the quirk. You would *love* to write `view[r][c]`, but chained `operator[]` on
 `mdspan` is C++26 and not available on this toolchain (MSVC `/std:c++latest` today) —
 so the header isolates the pre-C++26 spelling in one helper: `at(r, c)` hands back a
@@ -106,6 +145,8 @@ spelling in one helper.*
 Chapter 05 taught `std::expected<T, E>` — the `optional` that names *why* it is
 empty. The capstone scales it to a whole API: `set`, `get`, and `parse_row` (§7.5)
 all return `expected<_, err>`, so §7.1's error taxonomy travels in every signature.
+Every failure path below returns `std::unexpected(err::…)`, the error-state wrapper
+Chapter 5 §5.2 introduced: it carries the named `err` into the expected's error state.
 It is also unignorable: per `main.cpp`'s comment, MSVC marks `expected`
 `[[nodiscard]]`, so even the demo's "cannot fail" setup calls must consume the
 result — hence its `set_expect_ok` helper.
@@ -150,6 +191,15 @@ record = std::string_view(ptr,
     static_cast<std::size_t>(record.data() + record.size() - ptr));
 if (col == COLS) return std::unexpected(err::parse_error);  // too many
 ```
+
+Two names on that first line deserve a pass:
+
+1. `auto [ptr, ec]` is a **structured binding** — the same spelling Chapter 5 §5.4
+   used: it pulls the two members out of the `std::from_chars_result` that `from_chars`
+   returns, naming `ptr` *where parsing stopped* and `ec` *why it stopped*.
+2. `ec` is a `std::errc`, an error-code enum; `std::errc{}` is its default value —
+   "no error" — so `ec != std::errc{}` means the parse failed, and
+   `ptr == record.data()` narrows that to "it failed on the very first character".
 
 **Check:** why does `parse_row` demand *exactly* `COLS` fields instead of "at least
 `COLS`"? → *Because the table's schema is fixed (§7.1): fewer fields leaves cells
@@ -225,6 +275,16 @@ for (auto rv : t.rows()) {                                  // <- the generator,
 }
 ```
 
+The format strings deserve one pass each:
+
+1. `std::format("{:>8}", x)` substitutes `x` into the text; whatever sits between `{`
+   and `}` is a **format-spec** describing how that one argument is rendered.
+2. Inside the spec, `>` means *right-align* (its partner `<` is left-align) and `8` is
+   the *field width*: the value is padded with spaces to 8 characters.
+3. So `{:>8}` lays every cell out right-aligned in an 8-column grid, while the
+   row-number column's `{:<4}` left-aligns in width 4 — the table's whole alignment
+   story in two specs.
+
 **Check:** why can `format_table` stream rows straight from the generator instead of
 collecting them into a `std::vector` first? → *Because `rows()` and `row_view` are
 both views: the coroutine suspends between yields, so at most one row is in flight
@@ -245,6 +305,17 @@ the queue drains *and* `all_pushed` is observed (an acquire/release pair), the
 worker breaks; `join()` returns before the demo verifies every cell holds the *last*
 index that mapped to it (S6).
 
+The snippet's `N` needs an introduction first:
+
+1. `op_queue` is a class template — `template<std::size_t N> class op_queue` — so `N`
+   is the ring's **capacity**, fixed by the user at the instantiation site
+   (`op_queue<128>` in the demo and tests).
+2. The class's `static_assert` forces `N` to be a power of two, which makes `N - 1` a
+   **bit mask** of all the low bits (for 128: `0b01111111`).
+3. `t & (N - 1)` keeps exactly those low bits — a cheap way to wrap any counter into
+   `0 .. N-1`, i.e. modulo `N` without the division — which is why the slot write reads
+   `buf_[t & (N - 1)] = o;`.
+
 ```cpp
 bool try_push(op o) noexcept {
     const std::size_t h = head_.load(std::memory_order_acquire);  // <- the consumer's index
@@ -255,6 +326,16 @@ bool try_push(op o) noexcept {
     return true;
 }
 ```
+
+`bool try_push(op o) noexcept` — the trailing `noexcept` is a **function qualifier**,
+in three steps:
+
+1. It promises this function never throws; if it did anyway, the program calls
+   `std::terminate` instead of unwinding the stack.
+2. `try_push` can promise it because every line only touches pre-allocated state — the
+   ring array and two atomics — with no allocation and no throw path.
+3. Failure is reported the `noexcept` way: by return value — `false` when the ring is
+   full — never by exception.
 
 ```cpp
 std::jthread writer = std::jthread([&] {
@@ -270,6 +351,18 @@ std::jthread writer = std::jthread([&] {
     }
 });
 ```
+
+The jthread line packs two pieces of syntax:
+
+1. `std::jthread([&] { … })` constructs a thread whose entry function is the lambda
+   that follows; `std::jthread` runs it on a new thread and joins it in its own
+   destructor (Chapter 6 §6.7).
+2. `[&]` is the **capture list**: every outer-scope variable the body names — `q`,
+   `store`, `all_pushed` — is captured *by reference*, so the lambda operates on the
+   originals, not copies.
+3. By-reference capture is safe here only because the enclosing scope `join()`s the
+   worker before it ends — the referenced objects outlive every access the thread
+   makes.
 
 **Check:** why `memory_order_acquire` on the *other* thread's index but `relaxed`
 on your own? → *Your own index is only ever written by you — no cross-thread

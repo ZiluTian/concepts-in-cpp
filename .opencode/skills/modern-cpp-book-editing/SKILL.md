@@ -48,6 +48,22 @@ modern C++ clicks a chapter from the site and needs to be *taught*, not handed s
   Never assume declarator-precedence or deduction rules are known. If the same
   construct is already walked through elsewhere in the same chapter, a cross-reference
   is enough; do not repeat the walkthrough.
+- **Define every name at first use.** Every `std::` type, function, variable template,
+  cast, or language keyword a snippet or sentence names gets a one-sentence definition
+  plus its signature at first use — `reinterpret_cast`, `std::bit_cast`,
+  `std::exchange`, `std::in_place`, `std::move_if_noexcept`, `std::unexpected`, … —
+  never a name-drop. Chapters define their own first-use terms and cross-reference the
+  site primer's dictionary; the primer must define every important std entity it shows.
+- **Probe the toolchain; teach the quirks.** Subtle claims — deduction outcomes,
+  container growth factors, struct layout, move/copy counts — are verified by compiling
+  probes on the book's toolchain, and the book quotes *measured* values, not folklore
+  (MSVC's `vector` grows ~1.5×, not 2×: pin counts with `reserve()` so demos are
+  deterministic). When the toolchain deviates from the standard's assumptions — MSVC
+  ignores standard `[[no_unique_address]]`, iterator-debugging adds a per-container
+  allocation — teach the deviation explicitly as a Check instead of papering over it.
+- **Audits are insertions, never rewrites.** Syntax-gap fixes insert new prose between
+  a snippet and its `**Check:**`; existing snippets, annotations, and Checks stay
+  byte-identical. Verify with `git diff --numstat`: zero deletions.
 
 - **Problem first, always.** Open each section with the concrete problem — what
   breaks, what error you'd get, what you can't express — *before* the construct that
@@ -83,6 +99,37 @@ modern C++ clicks a chapter from the site and needs to be *taught*, not handed s
   it as the "in-depth" chapter body, so the formatting above is also what readers see on
   GitHub Pages. Keep headings/anchors stable.
 
+## Syntax-gap families (audit checklist)
+
+When auditing a chapter (or writing one from scratch), sweep these families — they are
+where every gap found so far lived:
+
+1. **Declarators** — reference-to-array (`const char (&s)[N]`, `int (&out)[4]`),
+   pointer-to-function as a deleter (`decltype(&std::fclose)`), `auto`/`decltype(auto)`.
+2. **Template parameter lists** — which parameter is deduced vs fixed by the class;
+   non-type parameters (`template<int V>`, `template<policy P>`); unnamed defaulted
+   switches (`class = std::enable_if_t<…>` = SFINAE); the explicit-specialization
+   marker `template<>`.
+3. **Lambda capture lists** — `[]`, `[&]`, `[this]`, mixed `[this, &st]`, init-capture;
+   say *why* a by-ref capture is safe or unsafe at that point (join before scope end?).
+4. **Ref-qualified / special operators** — `operator co_await() &&`, `operator<=>`
+   returning `auto` (name the deduced ordering type).
+5. **Requirement syntax** — requires-parameter list (body never runs), simple
+   `{ e }` vs compound `{ e } -> concept`, trailing `requires A && B` clauses.
+6. **Call shapes that look like declarations** — pipe-position CPOs
+   (`ranges::to<std::vector>()` needs the empty `()`), `views::filter(pred)` as a *call*
+   building an adaptor, `std::hash<int>{}(x)` functor temporary + immediate call.
+7. **Structured bindings** — `const auto [ptr, ec] = std::from_chars(...)`: one returned
+   struct split into two names.
+8. **Atomic/sync argument shapes** — `store(v, order)`; `exchange` returns the *replaced*
+   value; CAS's four arguments (snapshot-and-reload, desired, success order, failure
+   order); variadic `std::scoped_lock`; `cv.wait(lock, pred)`.
+9. **Overloaded keywords** — `inline` (ODR relaxation, not a hint), `static` (its four
+   meanings), `explicit`, `mutable`, `volatile`, `noexcept` as a promise, `::` global
+   scope prefix.
+10. **Literal/format syntax** — format specs (`"{:>8}"`), bit masks (`t & (N - 1)`),
+    `inline constexpr` header-defined constants.
+
 ## Voice
 
 Write directly and concretely, to a reader *replaying* the lesson — never narrate
@@ -101,3 +148,8 @@ hand-waving. Short paragraphs; every sentence carries information.
 - [ ] `cmake --build` clean (`/W4`), `ctest` 100%, demo exits 0 — and any snippet/output
       quoted in the README matches the actual build.
 - [ ] No dead "reference-sheet-only" sections; every concept is taught in prose.
+- [ ] Every `std::` type/function/keyword named is defined at first use (or
+      cross-referenced to the primer dictionary) — sweep the families above.
+- [ ] Numeric/layout claims measured on the target toolchain (probe + `reserve()`
+      where counts must be deterministic), not quoted from folklore.
+- [ ] Audit-style edits are pure insertions: `git diff --numstat` shows 0 deletions.

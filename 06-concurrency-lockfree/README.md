@@ -32,6 +32,12 @@ std::thread producer([&] {
 });
 ```
 
+Reading that snippet piece by part:
+
+1. `std::thread producer([&] { ... });` starts a new thread whose entry function is the **lambda** that follows. `[&]` is its capture list — the body uses enclosing-scope variables (`q`, `total`, `producer_done`) *by reference*, which is why the thread must be `join`ed before those locals die.
+2. `std::this_thread::yield()` says "this thread has nothing to do right now — let another run": the spin that waits for queue room.
+3. `producer_done.store(true, std::memory_order_release)` writes `true` into an atomic with an explicit *memory order* — first argument is the value, second the order; what `release` guarantees is §6.3's subject.
+
 **Check:** why doesn't the producer need a `std::lock_guard` around `q.try_push`? →
 *Because the queue enforces its own protocol (§6.3, §6.5): one writer per index, ordered
 by acquire/release pairs. A lock is one way to make shared state safe; a strict ownership
@@ -82,6 +88,11 @@ bool try_push(T v) noexcept {
 }
 ```
 
+Reading the operations piece by part:
+
+1. `head_.load(std::memory_order_acquire)` atomically *reads* the counter — its one argument is the memory order, and it returns the current value. `tail_.store(t + 1, std::memory_order_release)` atomically *writes*: first argument is the value, second the order.
+2. `buf_[t & (N - 1)]` maps the counter to a slot: `&` is bitwise AND, and for a power-of-two `N`, `x & (N - 1)` keeps `x`'s low bits — the same as `x % N`, but cheaper. That is what makes `N`'s power-of-two-ness load-bearing (§6.2's `static_assert` enforces it).
+
 **Check:** why is loading your *own* index `relaxed` enough? → *You are the only writer
 of your own index, so there is no other thread's write to order against — "atomic, no
 ordering" is all you need. The ordering you DO need is against the other side's index,
@@ -112,6 +123,12 @@ inline bool recv_message(const message& m, int (&out)[4]) {
     return true;
 }
 ```
+
+Reading the parameter `int (&out)[4]`, from the identifier `out` outward:
+
+1. `&out` declares `out` a **reference**; `[4]` says it refers to an **array of 4 `int`s** — the caller's own array (here, the demo's `int got[4]`), not a copy.
+2. The parens are what make it legal: without them, `int out[4]` as a parameter would decay to `int*` (size lost — and the function could not write back into the caller's array), and `int &out[4]` would parse as an *array of 4 references* (ill-formed). `(&out)` binds the reference first, then `[4]` applies to it.
+3. The size `4` is part of the parameter's type, mirroring `message::payload[4]`; inside the body, `out[i] = m.payload[i]` writes straight through into the caller's array.
 
 **Check:** what exactly does `ready.store(true, release)` publish? → *Everything the
 sender wrote before that store — all four `payload` writes. The receiver may only read
@@ -195,6 +212,11 @@ worker_pool& operator=(const worker_pool&) = delete;
 ~worker_pool() { request_stop_and_join(); }         // <- dtor = stop + join
 ```
 
+Reading the worker construction piece by part:
+
+1. `workers_.emplace_back([this] { run(); });` constructs one `std::jthread` in place in the vector and starts it immediately; its entry function is the lambda that follows.
+2. `[this]` is the capture list — the lambda captures a pointer to *this* pool, so the `run()` in the body is the pool's own member function: every worker thread enters `run()` and starts pulling tasks (§6.9).
+
 **Check:** if you always join your threads yourself, what does `jthread` actually buy
 you? → *A safety net for the day you don't: a forgotten `std::thread` terminates the
 program, while a forgotten `std::jthread` self-cancels and joins in its destructor. It
@@ -224,6 +246,11 @@ std::stop_callback on_stop(st, [&] {          // reacts WITHOUT polling  <- FIRE
 });
 ```
 
+Reading the registration piece by part:
+
+1. `std::stop_callback on_stop(st, [&] { ... });` constructs a *guard object*: while `on_stop` lives, the callable is registered on `st` and fires — on the thread that calls `request_stop()` — when cancellation is requested; destroying `on_stop` unregisters it.
+2. Inside, `std::lock_guard lock(m);` — type deduced from `m` — locks the mutex for the callback's scope, so `woken = true` and `cv.notify_all()` are synchronized with the task's `cv.wait` on the same mutex (§6.16). The `[&]` capture works as in §6.1: the body may touch `m`, `woken`, `cv` by reference.
+
 **Check:** why a `stop_callback` instead of checking `st.stop_requested()` inside the
 task? → *The task parks in `cv.wait()` — a blocked thread evaluates its predicate only
 when something wakes it. Polling would either burn CPU or sleep past the cancellation;
@@ -249,6 +276,12 @@ if (tasks_.empty()) return;   // stop requested AND queue drained  <- exit only 
 task = std::move(tasks_.front());
 tasks_.pop_front();
 ```
+
+Reading that loop piece by part:
+
+1. `[this, &st]` is a mixed capture list: `this` (the pool) is captured by pointer, and `st` — the worker's local `std::stop_token` — by reference; the predicate calls `st.stop_requested()` and reads `tasks_` through `this`.
+2. `cv_.wait(lock, pred)` is the predicate form of wait — the full story (spurious/lost wakeups) is §6.16; enough here that it re-checks the predicate on every wake, and that `lock` is a `std::unique_lock` which `wait` may temporarily unlock.
+3. `task = std::move(tasks_.front()); tasks_.pop_front();` takes the oldest task out of the deque — `std::move` moves the `std::function` out rather than copying it — and in the full code the lock's scope ends before `task()` runs, so no worker holds the mutex while running a task.
 
 **Check:** what bug does `st.stop_requested()` inside the wait predicate prevent? → *A
 hung shutdown: without it, an idle worker sits parked in `wait()` forever and
@@ -358,6 +391,11 @@ void lock() noexcept {
 }
 ```
 
+Reading the SET line piece by part:
+
+1. `locked_.exchange(true, std::memory_order_acquire)` atomically *writes* `true` into the flag and *returns the value it replaced* — one read-modify-write, with the order named as the second argument.
+2. So `if (!locked_.exchange(...))` is the whole test: the returned old value `false` means the flag was free and this thread's write just claimed the lock; `true` means somebody got there first, and the loop tries again.
+
 The guard is the usual RAII shape — `spinlock_guard g(lk)` locks on construction
 and unlocks on every exit path — and the demo's proof is exact: two `jthread`s
 doing 50,000 locked increments each must land on exactly 100,000 (S5).
@@ -388,6 +426,11 @@ void write(const T& v) {
     seq_.fetch_add(1, std::memory_order_relaxed);        // -> EVEN: "done"
 }
 ```
+
+Reading the writer piece by part:
+
+1. `seq_.fetch_add(1, std::memory_order_relaxed)` atomically adds `1` to the counter — first argument the amount, second the order — and returns the old value (ignored here); the two bumps take EVEN → ODD → EVEN.
+2. `std::atomic_thread_fence(std::memory_order_release)` is a *free* ordering operation: it names an order, touches no variable, and constrains how this thread's surrounding memory operations may be observed reordered — that is how the plain (non-atomic) `payload_` takes part in the protocol.
 
 The two release fences are load-bearing: the first keeps the ODD bump from sliding
 past the payload writes (so a reader can never miss an in-flight write), the second
@@ -442,6 +485,13 @@ while (!head_.compare_exchange_weak(expected, n,
 }
 ```
 
+Reading the four-argument CAS call piece by part:
+
+1. First argument, `expected`: the pointer value the head is *expected* to hold — the snapshot loaded above. On failure the call overwrites it with the head's actual current value; that reload is what the retry re-links against.
+2. Second argument, `n`: the value to write if the comparison succeeds — the new node, which becomes the head.
+3. Third argument, `std::memory_order_release`: the order applied *on success* — it publishes the node and its `next` link to every thread that later acquires the head.
+4. Fourth argument, `std::memory_order_relaxed`: the order applied *on failure* — a failed read of the head needs atomicity, not ordering.
+
 **Check:** why must `expected` be a separate variable from the node pointer `n`? →
 *The failed CAS overwrites `expected` with the current head — that reload is the
 whole retry mechanism. If expected and desired alias one variable, the retry CASes
@@ -474,6 +524,12 @@ void bump_from_right(long long n) {       // lock order: m2 -> m1  <- REVERSED
     sum.fetch_add(n, std::memory_order_relaxed);
 }
 ```
+
+Reading `std::scoped_lock lock(m1, m2)` piece by part:
+
+1. Nothing is written in `<...>`: the guard's template arguments are *deduced* from the constructor's arguments — here two `std::mutex`es — so one spelling locks any number of mutexes (that is the variadic part).
+2. The constructor acquires *all* of them deadlock-free by an internal try-and-back-off protocol, regardless of the order listed — which is why two threads in reverse order cannot form a cycle.
+3. `lock` unlocks every mutex it holds when it goes out of scope (RAII), and `sum.fetch_add(n, ...)` then runs inside the critical section — the atomic-add shape from §6.13.
 
 One guard distinction to keep straight: `std::lock_guard` is the cheap
 always-locks-now RAII wrapper; `std::unique_lock` is the **deferrable** one
@@ -517,6 +573,11 @@ T pop() {
     return v;
 }
 ```
+
+Reading `not_full_.wait(lock, [this] { return buf_.size() < N; })` piece by part:
+
+1. First argument, `lock`: the `std::unique_lock` (type deduced from `m_`) that owns the mutex — passed by reference so `wait` can unlock it while parked and relock it on the way out (§6.15).
+2. Second argument: the predicate `[this] { return buf_.size() < N; }` — a lambda with the same `[this]` capture as §6.7, reading `buf_` through `this`, the buffer itself.
 
 The demo (S9) pushes 5,000 items through a 64-slot buffer from one thread and pops
 them from another: the producer blocks when full and the consumer blocks when

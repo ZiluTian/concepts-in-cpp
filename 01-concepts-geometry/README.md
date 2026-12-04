@@ -25,6 +25,12 @@ concept scalar = std::floating_point<T> || std::integral<T>;
 //      ^ a named, reusable, printable contract
 ```
 
+Reading the definition piece by piece:
+1. `template<class T>` — an ordinary template parameter list; `T` is the type parameter, exactly as in any template.
+2. `concept scalar` — the `concept` keyword turns the expression below into a *named* contract you can reuse and query.
+3. `= std::floating_point<T> || std::integral<T>` — the concept's body: a compile-time boolean over `T`. Later, writing `scalar<X>` asks "is this true for `X`?"
+4. `std::floating_point` and `std::integral` are themselves standard concepts — the atomic predicates this one is built from.
+
 **Check:** what does `template<scalar T>` buy you over `template<class T>` that the
 body never checks? → *Nothing at compile time in the second case — the error appears
 deep inside the instantiation, if at all. The concept makes the check happen at the
@@ -43,6 +49,12 @@ concept vec2_like = requires(const T& v) {
     { v.y } -> std::convertible_to<double>;
 };
 ```
+
+Decomposing the requires-expression:
+1. `requires(const T& v)` — a *requires-parameter list*: it declares `v` (type `const T&`) for the body to use. The body is never executed; it only tests whether the expressions inside are well-formed.
+2. `{ v.x }` — a *simple requirement*: the expression `v.x` must be valid for `T`.
+3. `-> std::convertible_to<double>` — a *compound requirement*: the **type** of `v.x` must satisfy the concept `convertible_to<double>` (be convertible to `double`).
+4. The concept is true only if every line in the braces holds; a single failure makes `vec2_like<T>` false.
 
 `Vec2<double>` and `Vec2<int>` satisfy it; `int` doesn't (no `.x`). Note what this does
 *not* require: inheritance, a base class, or even knowing the type's name.
@@ -63,6 +75,11 @@ constexpr Vec2<double> rotate(const V& v, double rad) {
     return { v.x * c - v.y * s, v.x * s + v.y * c };
 }
 ```
+
+Reading `template<vec2_like V>` piece by piece:
+1. `template<...>` — the parameter list, as usual.
+2. `vec2_like` — sits where `class`/`typename` would go, but it is a *concept*: it constrains the parameter instead of leaving it free.
+3. `V` — still a parameter *deduced* from the call arguments; the only change is that the compiler now refuses to deduce a type that fails `vec2_like`.
 
 And `distance` adds an *extra* requirement beyond its auto-constraints — the two points
 must be the **same** type, because a distance between mismatched coordinate systems is a
@@ -148,6 +165,11 @@ T dot_sfinae(const Vec2<T>& a, const Vec2<T>& b);   // the opaque way
 template<scalar T>
 T dot(const Vec2<T>& a, const Vec2<T>& b);          // the readable way
 ```
+
+Reading the SFINAE parameter list `template<class T, class = std::enable_if_t<std::is_arithmetic_v<T>>>`:
+1. `class T` — the element type, deduced from the arguments as usual.
+2. `class = std::enable_if_t<...>` — a second, *unnamed* type parameter whose default is `enable_if_t<...>`; you never pass it, it exists only as a switch.
+3. The switch: for arithmetic `T` the default is a valid type and the declaration stays; otherwise `enable_if_t` has no `::type`, substitution fails, and the compiler silently *removes* this declaration from the overload set instead of reporting an error — that is SFINAE.
 
 SFINAE's error: *"no type named 'type' in 'std::enable_if'"* somewhere inside a
 substitution. Concepts' error: *"'T' was not declared... constraint 'scalar<T>' is not

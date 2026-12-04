@@ -32,6 +32,30 @@ public:
     explicit heap_buffer(std::size_t n) : p_(new T[n]()), n_(n) { ++live_blocks; } // <- acquire in the ctor
 ```
 
+The skeleton, line by line:
+
+1. `template<class T>` declares `heap_buffer` a **class template**: `T` is a placeholder
+   type, and every use — `heap_buffer<int>` — substitutes it. One blueprint,
+   instantiated per element type.
+2. `T* p_` and `std::size_t n_` are the two members that *are* the ownership: a raw
+   pointer to the acquired block and its length; `= nullptr` / `= 0` are default member
+   initializers, so a freshly constructed member starts empty.
+3. `static inline std::atomic<long> live_blocks{0};` is a **static member** — one shared
+   by all instances of the class, not one per object. `inline` (C++17) lets the
+   definition live in the header and be shared across translation units, and
+   `std::atomic<long>` makes the counter's updates indivisible across threads.
+
+And the constructor line:
+
+1. `explicit` blocks implicit conversion: `heap_buffer<int> b = 1000;` is a compile
+   error — the acquisition must be written as a construction.
+2. `: p_(new T[n]()), n_(n)` is the **member initializer list**: `p_` is initialized
+   from `new T[n]()` and `n_` from `n`, before the body runs.
+3. The trailing `()` in `new T[n]()` **value-initializes** the elements: for `int`, all
+   `n` slots start at zero.
+4. The body `{ ++live_blocks; }` only counts the acquisition — releasing is the
+   destructor's job, next paragraph.
+
 The other half is `~heap_buffer() { release(); }`, where the private `release()` does
 the `delete[]`. The object's lifetime and the buffer's lifetime are now the same thing.
 
@@ -55,6 +79,22 @@ heap_buffer(heap_buffer&& o) noexcept : p_(o.p_), n_(o.n_) {
     o.n_ = 0;
 }
 ```
+
+Reading the declarations part by part:
+
+1. `= delete` after a signature marks the function **deleted**: the name still exists,
+   but any call to it is a compile error. That is how "copying is banned" becomes a
+   type-system fact, not a convention.
+2. `heap_buffer(heap_buffer&& o)` is the **move constructor**. The parameter
+   `heap_buffer&& o` is an **rvalue reference**: it binds to objects whose ownership is
+   being handed over — what `std::move(a)` produces — and never to plain lvalues.
+   (`std::move` itself moves nothing; it only casts `a` to an rvalue reference so this
+   `&&` parameter can bind.)
+3. `noexcept` promises the move never throws — the guarantee containers rely on when
+   they move elements around.
+4. `: p_(o.p_), n_(o.n_)` copies the raw members out of `o` *before* the body runs; the
+   body then parks `o` on `nullptr` / `0`, so `o`'s destructor sees an empty owner and
+   skips `delete[]`.
 
 That's the rule of five (dtor + copy pair + move pair) told as one ownership story:
 here you *do* write all five — and the moved-from object is left in a valid, empty
@@ -105,6 +145,17 @@ auto risky = [](int n) -> long long {
 };
 ```
 
+The lambda, read part by part:
+
+1. `auto risky = …` stores the lambda in a variable: a lambda is an unnamed
+   **function object** — the compiler generates a class whose `operator()` holds the
+   body.
+2. `[]` is the **capture list**, empty here: the body needs nothing from the enclosing
+   scope except its parameter.
+3. `(int n)` is the parameter list, and `-> long long` the **trailing return type** —
+   the return type spelled out after the parameters instead of being deduced from the
+   `return` statements.
+
 When the exception unwinds the scope, `buf`'s destructor runs anyway, so the block is
 freed and `live_block_count()` is back to 0 before the `catch`. Destructors of multiple
 resources run in **reverse order of construction** (LIFO) — the same guarantee §8.9
@@ -135,6 +186,21 @@ explicit file_handle(const wchar_t* path,
     ++live_handles;                                       // counted only on success
 }
 ```
+
+The failure path is dense with Win32 syntax; one pass through it:
+
+1. `::GetLastError()` reads the calling thread's last Win32 error code; the `::` prefix
+   names the *global* function unambiguously — no member, no namespace to search.
+2. `std::error_code{code, category}` builds an error code from a numeric code plus a
+   **category**; `std::system_category()` says "these numbers are OS error numbers", so
+   the value is interpretable instead of magic.
+3. `std::system_error(code, message)` bundles that error_code with a human-readable
+   message into one catchable exception — which is why the caller catches
+   `std::system_error`, not a sentinel.
+4. The trailing `= GENERIC_READ` / `= FILE_SHARE_READ` are **default arguments**:
+   callers may omit them, so `file_handle fh(path)` opens read-only. (And
+   `const wchar_t* path` is a wide-character string — the demo passes an `L"…"`
+   literal.)
 
 The header even sketches the POSIX twin (`fd_guard` over `open`/`close`) in a comment —
 same five functions, different resource.
@@ -182,6 +248,15 @@ struct counting_free {
 };
 ```
 
+`void operator()(int* p) const` is the piece that makes the struct a deleter:
+
+1. `operator()` declares a member named with the **call operator**: an object of this
+   type becomes callable — writing `obj(p)` invokes exactly this function.
+2. The parameter `p` is the pointer being released; the body bumps the counter through
+   `f` and then calls `std::free(p)`.
+3. The trailing `const` marks the call non-mutating of the deleter object itself — the
+   counter changes because it lives *behind the pointer* `f`, not inside the deleter.
+
 Pair it with a `malloc`'d pointer and the deleter runs exactly once, at scope exit:
 
 ```cpp
@@ -189,11 +264,32 @@ std::unique_ptr<int, counting_free> p(raw, counting_free{&frees});
 //                 ^ the deleter type is part of the pointer's type
 ```
 
+Reading the declaration, template argument by template argument:
+
+1. `std::unique_ptr<T, D>` takes two template arguments: `T` = the **pointee type**
+   (`int`) and `D` = the **deleter type** (`counting_free`) — both are part of the
+   pointer's type, which is what the snippet's caret marks.
+2. The constructor takes two arguments: `raw`, the pointer to take ownership of, and
+   `counting_free{&frees}`, a deleter object aggregate-initialized with the address of
+   the counter.
+3. From this moment `p` owns the memory: at scope exit — or across a throw — `p` calls
+   its stored deleter with the pointer, exactly once.
+
 The C-stdio version is the same trick with a function pointer:
 `std::unique_ptr<FILE, decltype(&std::fclose)> fp(std::fopen(fpath, "w"), &std::fclose);`
 Note these are *different types* from plain `unique_ptr<int>` — that's the interview
 point: "the deleter is part of the type", which is why stateful deleters (and a counter
 inside one!) work at all.
+
+`decltype(&std::fclose)` deserves its own pass:
+
+1. `decltype(expr)` yields the **type of the expression** `expr`; here the expression is
+   `&std::fclose`, the address of the C function `fclose`.
+2. So the second template argument is a **pointer-to-function type** — the type of
+   `&std::fclose` itself — and the constructor's second argument `&std::fclose` is the
+   pointer *value* passed as the deleter.
+3. At scope exit the stored pointer calls `fclose(file)`: the same "deleter is part of
+   the type" story, with a function pointer instead of a stateful struct.
 
 **Check:** why can't `unique_ptr<int, counting_free>` and `unique_ptr<FILE, decltype(&fclose)>`
 be the same type? → *The deleter is a template parameter and a member of the object, so
@@ -219,6 +315,12 @@ struct child_cyclic {
     std::shared_ptr<parent_cyclic> parent; // strong ref back — a cycle
 };
 ```
+
+One line in the fixtures needs a note: `~parent_cyclic();` *declares* the destructor
+but gives no body. The definition is written later in the header, out-of-line —
+`inline parent_cyclic::~parent_cyclic() { --live; }` — because a `std::shared_ptr`
+member's destructor needs the sibling type to be complete, and an in-class body would
+be instantiated before `child_cyclic` is declared.
 
 After the last external `shared_ptr` dies, each object's only remaining reference is the
 *other's* — neither count ever reaches 0, neither destructor runs, and the live counters
@@ -251,6 +353,17 @@ auto work = [&]() {
     // (function ends here: both release, reverse order of acquisition)
 };
 ```
+
+Three small pieces in that snippet:
+
+1. `auto work = [&]() { … };` — `[&]` is the **capture list**: every outer variable the
+   body names (`m`, `inside`) is captured *by reference*, so the lambda operates on the
+   originals; `auto work` stores the function object in a variable.
+2. `std::atomic<long>& d_;` declares `d_` a **reference member**: it names the counter
+   passed in rather than being an object of its own, and `: d_(d)` binds it for the
+   guard's whole life — `++d_` / `--d_` act on that original.
+3. `std::lock_guard<std::mutex> lock(m);` — the template parameter is the **mutex
+   type** the guard wraps (`std::mutex` here); constructing `lock` locks it immediately.
 
 When `work()` returns — or throws, as the demo's second case does with
 `std::unique_lock` — both resources release in reverse order of acquisition, so the

@@ -61,6 +61,21 @@ Here `initial_suspend` returns `std::suspend_always`, so the task is **lazy**: c
 (One toolchain note: under `/std:c++latest` — C++26 — coroutine bodies must say
 `co_return` explicitly; a bare `return` is no longer treated as one.)
 
+`co_return` is the coroutine's exit statement — read it in order:
+
+1. `co_return v` hands `v` to the promise's `return_value(v)` — the hook named above, which
+   stores the result in the frame's `value` member.
+2. `task<void>` has no value to store, so its bodies exit with the valueless `co_return;`,
+   routed to `return_void()` instead.
+3. Either way, after the hand-off the frame suspends at `final_suspend` (§3.4), where
+   `final_awaitor` does the bookkeeping — completion is not an ordinary function return.
+
+And the `task<void>` itself — the shape every scenario in this chapter uses — is the
+header's *full specialization* of `task<T>` at `T = void`, spelled
+`template<> class task<void>`. The empty `template<>` says "no template arguments remain:
+this is exactly `void`"; the specialization mirrors `task<T>` but drops value storage —
+`return_void()` replaces `return_value(T)`, and its `await_resume` delivers nothing (§3.6).
+
 **Check:** what changes if `initial_suspend` returned `suspend_never` (eager)? → *The
 body would run immediately, on the **creator's** stack — wrong for a scheduler that must
 decide *when* work runs, and it breaks the "spawn a batch, then run" pattern.*
@@ -86,6 +101,18 @@ inline task<void> yield() {
     co_await awaitor{};
 }
 ```
+
+Reading the trio's signatures, one by one:
+
+1. `bool await_ready() const noexcept` — takes nothing; returns whether suspension can be
+   skipped. `const` because it only reads the awaiter's state.
+2. `void await_suspend(std::coroutine_handle<> h)` — `h` is a handle to the coroutine being
+   *suspended*: the waiter that is about to park. The empty `<>` marks an **untyped** handle
+   — the runtime only needs `resume()`/`destroy()`, no access to a promise. (Contrast §3.6:
+   `task` holds the *typed* `coroutine_handle<promise_type>`, whose `.promise()` reaches
+   the frame's promise.)
+3. `void await_resume()` — runs after resumption; whatever it returns becomes the value of
+   the whole `co_await` expression. `void` here: `yield` has nothing to deliver.
 
 **Check:** what happens when `await_ready()` returns `true`? → *Suspension is skipped
 entirely: `await_suspend` never runs and `await_resume` is called immediately. That's
@@ -116,6 +143,16 @@ waiter on a later iteration, and finished frames get destroyed at a safe moment 
             }
 ```
 
+How the pieces connect: the snippet's `await_suspend` is never called by a `co_await` —
+it is `final_awaitor::await_suspend`, and `final_awaitor` is what `final_suspend()` returns.
+
+1. `final_suspend() noexcept { return {}; }` returns an awaiter — the same trio as §3.3.
+2. When the body finishes, the compiler automatically `co_await`s that returned awaiter, so
+   `final_awaitor::await_suspend(h)` runs at completion, with `h` the handle of the
+   *finishing* coroutine.
+3. Its return value then follows the symmetric-transfer rule above: `std::noop_coroutine()`
+   says "don't tail-call anything — the frame stays parked until its owner destroys it."
+
 **Check:** why not just resume the continuation inline, right here? → *An inline resume
 nests `resume()` calls (the stack grows with await depth) and runs the waiter's cleanup
 *inside* the awaited frame's own `resume()` — exactly when destruction is most fragile.
@@ -142,6 +179,15 @@ future, `co_await`ing the same task twice is ill-defined. The header ends with
         return *this;
     }
 ```
+
+Reading `std::exchange(o.h_, {})`:
+
+1. `std::exchange(a, b)` is one expression that both *returns* a's old value and stores `b`
+   into `a` — here the old handle out, the null handle `{}` in.
+2. So after the call `o.h_` is empty: the source task's destructor has nothing to destroy,
+   and the new task holds the frame's only handle.
+3. The member initializer `: h_(...)` then hands that returned handle to the new object's
+   `h_`.
 
 **Check:** why delete copy instead of reference-counting the frame? → *Two owners would
 both believe they must destroy the frame, and the coroutine model has no shared
@@ -180,6 +226,17 @@ it, and the temporary task's destructor would double-destroy the frame.
         return awaiter{std::exchange(h_, {})};                          // <- null the source explicitly
     }
 ```
+
+Reading `awaiter operator co_await() &&`, part by part:
+
+1. When the compiler sees `co_await expr`, it looks for an `operator co_await` callable on
+   the operand's type (here, a member of `task`); whatever it returns must be an awaiter —
+   the trio of §3.3.
+2. The trailing `&&` is a **ref qualifier**: the member only exists when `*this` is an
+   rvalue. Awaiting a named (lvalue) task is a compile error — that is "single-consumer"
+   (§3.5) enforced by the type system.
+3. The body wraps the moved-out handle in an awaiter — `awaiter{std::exchange(h_, {})}`
+   (§3.5) — so the temporary task object is left inert and its destructor is a no-op.
 
 **Check:** what exactly breaks if `operator co_await()` used `std::move(h_)` instead of
 `std::exchange(h_, {})`? → *`std::move` on a trivially-copyable handle just copies it;
@@ -263,6 +320,16 @@ copyable callable with a copyable return type — a task-returning lambda is nei
     }
 ```
 
+Reading `std::move_only_function<task<void>()>`:
+
+1. The template argument is a *function type* — `task<void>()` reads "takes nothing,
+   returns `task<void>`" — not a call. It is the signature every stored callable must match.
+2. `std::move_only_function` (C++23) stores any callable with that signature and, unlike
+   `std::function`, may itself be moved — exactly what a factory producing move-only tasks
+   requires.
+3. `spawn(f)` therefore stores the factory itself; calling `f()` later produces a fresh
+   task — that is how the group starts each child.
+
 **Check:** why `std::move_only_function` and not `std::function`? → *`std::function`
 requires a CopyConstructible callable and a copyable return type; `task` is move-only.
 The header's `static_assert` proves `std::move_only_function` accepts a move-only
@@ -285,6 +352,14 @@ std::generator<int> fib() {
     for (;;) { co_yield a; int next = a + b; a = b; b = next; }         // <- co_yield suspends, handing a value to the iterator
 }
 ```
+
+Reading `co_yield a`:
+
+1. `co_yield a` means "hand `a` to the consumer as the current value, then suspend here."
+2. The handed value is what `*it` reads at the current position; the next `++it` resumes
+   the body right after the `co_yield` — iteration *is* resumption.
+3. The sequence ends when the body falls off the end or says `co_return;` (§3.2) — there
+   are no more values to hand over.
 
 **Check:** what runs if you call `fib()` and never iterate it? → *Nothing: the frame is
 created suspended at `initial_suspend`, exactly like a lazy `task` (§3.2) — the body

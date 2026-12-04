@@ -107,6 +107,12 @@ not wraparound).
 }
 ```
 
+Reading that first line piece by part:
+
+1. `std::from_chars` takes four arguments: where the text starts (`sv.data()`), one past its end (`sv.data() + sv.size()`), the variable to write the parsed number into (`v`), and the numeric base (`10`).
+2. It returns *one* struct with two fields; `const auto [ptr, ec]` is a **structured binding** that splits that single return value into two names — `ptr` points at the first character that was *not* parsed, `ec` is the `std::errc` saying why.
+3. The two `if`s classify the failure: `ec == result_out_of_range` → overflow; `ptr` short of the end → trailing junk; anything else falls through to `return v`, the success path.
+
 **Check:** what error does `parse_int<int>("+7")` return, and why? →
 *`err::trailing`. `from_chars` recognizes only the minus sign — never `'+'` — so the
 `+` matches nothing and falls into the trailing-junk check. `tests/test05.cpp` proves
@@ -155,6 +161,12 @@ using UserId  = strong<int, user_id_tag>;
 using OrderId = strong<int, order_id_tag>;
 ```
 
+Why every operation is written by hand, piece by part:
+
+1. None of the operators listed above is synthesized by the compiler — each is a hand-written `friend` function declared inside `strong` (the header defines `+`, `-`, `*`, `/`, `==`, `<=>`). The built-in operators of the wrapped `double` do not apply: `Meters` is a distinct class type, not a `double`.
+2. Each body applies the built-in operator to the two wrapped values — `a.v_ + b.v_` — and wraps the result back into the same domain.
+3. The domain rule is therefore enforced by *absence*: `Meters + Seconds` has no hand-written candidate and no built-in one either — the call has no viable overload, which is a compile error.
+
 **Check:** what is the type of `Meters{10.0} / Meters{4.0}`, and why is that legal?
 → *A plain `double` (`2.5`). Dividing two same-unit quantities cancels the unit — `/`
 is the only operator allowed to escape the domain, and the demo checks it equals `2.5`.*
@@ -176,6 +188,12 @@ struct hash<exs::UserId> {
     }
 };
 ```
+
+Reading the specialization piece by part:
+
+1. `template<>` — an empty template parameter list — marks a **full specialization**: this definition replaces `std::hash` for exactly one type, `exs::UserId`, which the class head `hash<exs::UserId>` names.
+2. `std::hash<int>{}` builds a temporary `std::hash<int>` object — the `{}` is braced initialization of a functor.
+3. `(u.value())` then immediately calls that object's `operator()`: the hash of the raw `int`, extracted through the explicit boundary.
 
 **Check:** why must the `std::hash` specialization live in `namespace std`? → *Because
 it specializes the primary template `std::hash`, which lives in `std`. Nested inside
@@ -206,6 +224,13 @@ std::invoke_result_t<F, T> and_then(std::expected<T, E> e, F f) {
 }
 ```
 
+Reading the signature and body piece by part:
+
+1. `F` is the type of the callable passed in as `f`. `std::invoke_result_t<F, T>` is a trait naming "the type produced by calling an `F` on a `T`" — for `and_then` that is the continuation's `expected<U, E>`, which is why the return type can be written without naming `U`.
+2. `using R = ...` gives that computed type a short name, and the `static_assert` proves `R` really is an `expected`: `R::value_type` and `R::error_type` (spelled `typename R::...` because they are dependent member types) are the member aliases every `expected` exposes.
+3. On the success path, `std::invoke(std::move(f), std::move(e).value())` calls `f` with the value moved out of `e` — `std::move(e)` selects the rvalue `value()` overload, so the `T` is moved, not copied.
+4. On the error path, `std::unexpected(e.error())` copies the error out of `e` and returns it — the short-circuit.
+
 **Check:** how does `and_then` differ from `map`? → *`map`'s `f` returns a plain `U`;
 `and_then`'s `f` returns an `expected` — and `and_then` returns it directly instead of
 nesting it. That flatness is the whole point: pipelines stay flat instead of becoming
@@ -227,6 +252,12 @@ continuation entirely. `or_else` can then attach a default without a second if-b
                 id_to_user);
         };
 ```
+
+Reading the chain piece by part:
+
+1. `auto run = [&](std::string_view raw) { ... };` makes `run` a **lambda** — a callable object with a *capture list*. `[&]` lets the body use enclosing-scope variables *by reference*; here that is `id_to_user`, the lookup rule defined just above in `main.cpp`.
+2. The inner `[](int v) { return v * 10; }` has an *empty* capture list: the scaling lambda needs nothing from the enclosing scope.
+3. `parse_int<int>(raw)` names its template argument explicitly — `Int` appears in no parameter of `parse_int` (the argument is a `string_view`), so the compiler cannot deduce it from the call.
 
 **Check:** what does `run("1x")` produce, and why does `id_to_user` never run? →
 *`err::trailing`. `map` passes the parse error through unchanged; `and_then` sees
@@ -255,6 +286,11 @@ success shapes → `variant`.
         done = std::unexpected(err::not_found);
         DEMO_CHECK(!done.has_value());
 ```
+
+Two spellings in that snippet, piece by part:
+
+1. `std::in_place` is a tag argument: it tells `expected`'s constructor "build the value in place from what follows" (`2.5`) — the value-state constructor, chosen unambiguously.
+2. `*d` is `operator*` — a reference to the contained `double`, meaningful only in the value state; the next line's `d.value()` is the alternative that would throw if the state were ever wrong (§5.3).
 
 **Check:** when would you reach for `optional` instead of `expected`? → *When absence
 itself is the answer — `find` returning "not there" is complete information. The moment
