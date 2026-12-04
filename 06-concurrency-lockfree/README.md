@@ -265,11 +265,16 @@ ctest --test-dir build -C Release --output-on-failure   # the CTest target
 .\build\Release\demo06.exe                              # the demo
 ```
 
-`ctest` finishes with `test06: OK (all checks passed)`; the demo prints one line per
-scenario — S1 ring capacity/FIFO, S2 100,000 items across two threads with the correct
-sum, S3a all 1000 pool tasks ran and post-stop submits were rejected, S3b a blocked task
-woken by `stop_callback`, S4 the `{11,22,33,44}` message transfer — and ends with
-`demo06: all in-demo checks passed`, exiting 0. Any failed in-demo check prints
+`ctest` runs two targets — `test06` (queue + pool) and `test06b` (spinlock, seqlock,
+Treiber stack, `scoped_lock`, bounded buffer) — each finishing with `OK (all checks
+passed)`; the demo prints one line per scenario — S1 ring capacity/FIFO, S2 100,000
+items across two threads with the correct sum, S3a all 1000 pool tasks ran and
+post-stop submits were rejected, S3b a blocked task woken by `stop_callback`, S4 the
+`{11,22,33,44}` message transfer, S5 spinlock: two threads × 50,000 locked increments
+= exact total, S6 seqlock: consistent triples only, zero torn reads, S7 Treiber stack:
+every element returned exactly once, S8 `scoped_lock` in reverse lock order: exact
+sum, S9 bounded buffer: strict FIFO across threads — and ends with `demo06: all
+in-demo checks passed`, exiting 0. Any failed in-demo check prints
 `DEMO CHECK FAILED: …` to stderr and exits 1.
 
 ## 6.11 ❓ Interview
@@ -305,6 +310,271 @@ the program; a `jthread`'s destructor requests stop and joins, and it carries a
 `stop_requested()` so nobody stays parked; a worker exits only when stopped *and* the
 queue is drained; `submit()` after stop returns `false`. (§6.8–§6.9)
 
+**Q: What is the ABA problem, and where does a lock-free Treiber stack hit it?** — CAS
+compares a pointer's *value*, not its history: while a thread is stalled, the head goes
+A → B → A (the node is popped and a new node reuses the same address), so the stalled
+CAS *succeeds* on state it never validated. Fixes: tagged pointers (a counter stamped
+into the head's low bits), hazard pointers / epoch-based reclamation, or never reusing
+an address while it might be referenced. (§6.14)
+
+**Q: `compare_exchange_weak` vs `compare_exchange_strong`?** — weak may fail
+*spurious* (report failure although the value never changed); strong only fails when
+the value really changed. Weak is harmless inside a retry loop — that is exactly where
+it belongs — and often compiles to a cheaper instruction sequence. (§6.14)
+
+**Q: How do you prevent deadlock?** — Deadlock needs all four Coffman conditions
+(mutual exclusion, hold-and-wait, no preemption, circular wait); break any one. The
+two practical moves: a global lock ordering (kills circular wait by decree), or
+`std::scoped_lock`, which locks a set of mutexes deadlock-free regardless of order.
+(§6.15)
+
+**Q: Why must `condition_variable` always be waited on with a predicate?** — `wait()`
+can wake spuriously without any notify, and a notify can land between "condition
+false" and "parked"; `wait(lock, pred)` re-checks the predicate before sleeping and
+after every wake, so both hazards vanish. (§6.16)
+
+## 6.12 Spinlock: test-and-test-and-set with a pause
+
+A mutex parks a waiting thread in the OS scheduler — right for a long critical
+section, overkill for a few instructions. A **spinlock** does the opposite: the
+waiting thread loops, re-checking, burning CPU but paying no scheduler round-trip.
+The naive version — a bare `exchange(true)` in a loop — has a pathology: every spin
+iteration is a read-modify-write that claims the cache line exclusively, so N
+spinners on one word keep invalidating each other's copies and saturate coherence
+traffic even while the lock is held. **Test-and-test-and-set (TTAS)** splits the
+operation: *test* with a plain load (cheap, shareable, repeatable), and only when
+the load reads free pay for the *set* (the atomic RMW). Between tests, a **pause**
+instruction (`_mm_pause` on x86) yields the pipeline, calms the bus, and saves
+power; the cross-platform fallback is `std::this_thread::yield()`.
+
+```cpp
+void lock() noexcept {
+    for (;;) {
+        while (locked_.load(std::memory_order_relaxed))  // TEST: plain load
+            cpu_pause();                                 // <- PAUSE between tests
+        if (!locked_.exchange(true, std::memory_order_acquire))  // SET: acquire the lock
+            return;
+    }
+}
+```
+
+The guard is the usual RAII shape — `spinlock_guard g(lk)` locks on construction
+and unlocks on every exit path — and the demo's proof is exact: two `jthread`s
+doing 50,000 locked increments each must land on exactly 100,000 (S5).
+
+**Check:** why is the TEST load `relaxed` instead of `acquire`? → *The test phase
+only reads the flag to decide whether to try the SET — it publishes and consumes
+nothing, so ordering it buys nothing and costs coherence traffic. The ordering you
+actually need — acquire, so the critical section can't float above the lock
+acquisition — rides on the `exchange` in the SET phase.*
+
+## 6.13 Seqlock: readers that never block
+
+A mutex makes readers queue behind the writer even when the write is a few
+nanoseconds. A **seqlock** flips that: the writer bumps a sequence counter to ODD
+before touching the payload and back to EVEN when done; a reader loads the counter
+twice around its payload read and keeps the snapshot only if both reads saw the
+same EVEN number. A reader that lands mid-write sees ODD — or a counter that
+changed between the two reads — and retries. No blocking, no queueing, just a
+cheap retry loop. Ideal when reads dominate and writes are short; the price is
+that a reader can spin — there is no "sleep until stable", only retry.
+
+```cpp
+void write(const T& v) {
+    seq_.fetch_add(1, std::memory_order_relaxed);        // -> ODD: "writing"
+    std::atomic_thread_fence(std::memory_order_release);
+    payload_ = v;                                        // mutate the payload
+    std::atomic_thread_fence(std::memory_order_release);
+    seq_.fetch_add(1, std::memory_order_relaxed);        // -> EVEN: "done"
+}
+```
+
+The two release fences are load-bearing: the first keeps the ODD bump from sliding
+past the payload writes (so a reader can never miss an in-flight write), the second
+keeps the payload writes from sliding past the EVEN bump (so a reader that accepts
+a snapshot never accepts a half-written payload).
+
+**Check:** why must the counter be ODD *during* the write, instead of just "some
+new value"? → *Parity is a flag a reader can test with a single load: ODD means "a
+write is in flight — do not trust my snapshot". Any even value means "no write in
+flight", and two equal even reads around the payload mean nothing changed in
+between. A plain incrementing counter would force the reader to reason about which
+specific value it saw.*
+
+## 6.14 Treiber stack: CAS, weak vs strong, and ABA
+
+The **Treiber stack** is the classic lock-free data structure: a singly-linked
+list whose head is one atomic pointer, arbitrated with compare-and-swap. Push
+allocates a node, snapshots the head as `expected`, and CASes the head to the
+node; on failure `expected` is reloaded with the current head, the node is
+re-linked against it, and the CAS retries. Pop mirrors it: CAS the head to
+`head->next`, then read the node. Two interview traps live here.
+
+The first is `compare_exchange_weak`: it is *allowed* to fail spuriously — report
+failure although the head never changed. Inside a retry loop that is harmless (one
+more iteration) and it is the standard choice because it maps to cheaper hardware
+sequences (load-linked/store-conditional). `compare_exchange_strong` never fails
+spuriously — the right tool for a one-shot "try once" operation, the wrong one to
+reach for inside a loop.
+
+The second is the **ABA problem**: CAS compares a pointer *value*, not *history*.
+Thread 1 reads `head == A` and stalls; thread 2 pops A, pops B, and pushes a node
+that reuses A's address; the list is now completely different, but `head == A`
+again — and thread 1's CAS *succeeds*, on state it never validated. A → B → A is
+invisible to CAS. The fixes: **tagged pointers** (stamp a counter into the head's
+low bits so A → B → A changes the tag), **hazard pointers / epoch-based
+reclamation** (never reuse an address while any thread might still hold it), or
+**never reuse addresses at all** — which is what this chapter's teaching version
+does: popped nodes are parked on a `recycled_` list and freed by the destructor, so
+no address comes back while the stack is running, and a stalled CAS can never be
+fooled. The demo (S7) pushes 10,000 unique values from 4 threads and requires
+every one back exactly once.
+
+```cpp
+node* expected = head_.load(std::memory_order_relaxed);
+n->next = expected;
+// compare_exchange_WEAK: may fail spuriously — inside this retry loop
+// that is harmless, and on success the node is published with RELEASE.
+while (!head_.compare_exchange_weak(expected, n,
+                                    std::memory_order_release,   // publish the node
+                                    std::memory_order_relaxed)) {
+    n->next = expected;              // head moved: re-link, retry
+}
+```
+
+**Check:** why must `expected` be a separate variable from the node pointer `n`? →
+*The failed CAS overwrites `expected` with the current head — that reload is the
+whole retry mechanism. If expected and desired alias one variable, the retry CASes
+the head to *itself*: a silent no-op that looks like success and pushes nothing.
+The node must also be re-linked (`n->next = expected`) against the head it just
+lost the race to.*
+
+## 6.15 Deadlock: the four conditions, lock ordering, `scoped_lock`
+
+Deadlock is not bad luck — it is the conjunction of four **Coffman conditions**,
+all of which must hold at once: **mutual exclusion** (the mutex has exactly one
+holder), **hold and wait** (a thread holds one lock while waiting for another),
+**no preemption** (a lock is released only by its holder), and **circular wait**
+(T1 waits for T2, T2 waits for T1, …). Kill any one and deadlock is impossible.
+The two practical kills: (1) **consistent lock ordering** — decree one global
+order (everyone takes `m1` before `m2`) and no cycle can ever form; (2)
+**`std::scoped_lock`** — locks a *set* of mutexes deadlock-free regardless of
+order, by an internal try-and-back-off arbitration, so you never have to promise
+ordering discipline. The demo (S8) runs two threads taking the same two mutexes in
+*reverse* order through `scoped_lock` — safe by construction, exact sum guaranteed.
+
+```cpp
+void bump_from_left(long long n) {        // lock order: m1 -> m2
+    std::scoped_lock lock(m1, m2);
+    sum.fetch_add(n, std::memory_order_relaxed);
+}
+
+void bump_from_right(long long n) {       // lock order: m2 -> m1  <- REVERSED
+    std::scoped_lock lock(m2, m1);
+    sum.fetch_add(n, std::memory_order_relaxed);
+}
+```
+
+One guard distinction to keep straight: `std::lock_guard` is the cheap
+always-locks-now RAII wrapper; `std::unique_lock` is the **deferrable** one
+(`defer_lock` / `try_to_lock` / `adopt_lock`) — and it is the only guard a
+condition variable can use, because `cv.wait()` must temporarily *unlock* the
+mutex and relock it on the way out (§6.16).
+
+**Check:** which Coffman condition does consistent lock ordering kill — and what
+does `scoped_lock` kill it *with*? → *Both kill **circular wait**: ordering makes a
+cycle unexpressible by decree (one global order), while `scoped_lock` breaks the
+cycle by arbitration (a global acquire protocol with back-off), which is why two
+threads in reverse order are safe without any ordering promise.*
+
+## 6.16 `condition_variable`: always wait WITH a predicate
+
+A condition variable parks a thread until notified — but a bare `wait()` has two
+traps. **Spurious wakeup:** `wait()` may return although nobody notified it.
+**Lost wakeup:** a `notify` can land in the window between "condition still
+false" and "thread parked" — the notification is spent before the waiter exists.
+One idiom kills both: **always wait with a predicate**, `wait(lock, pred)`. The
+predicate is checked before sleeping and re-checked after every wake, so a
+spurious wakeup just falls back asleep, and a notify that landed in the window is
+seen on the first check. The predicate must be evaluated under the same mutex the
+notifier holds — which is why the buffer's waits take `std::unique_lock`, not
+`std::lock_guard` (only `unique_lock` can be temporarily unlocked).
+
+```cpp
+void push(T v) {
+    std::unique_lock lock(m_);
+    not_full_.wait(lock, [this] { return buf_.size() < N; });  // <- predicate, not if
+    buf_.push_back(std::move(v));
+    not_empty_.notify_one();
+}
+
+T pop() {
+    std::unique_lock lock(m_);
+    not_empty_.wait(lock, [this] { return !buf_.empty(); });   // <- predicate
+    T v = std::move(buf_.front());
+    buf_.pop_front();
+    not_full_.notify_one();
+    return v;
+}
+```
+
+The demo (S9) pushes 5,000 items through a 64-slot buffer from one thread and pops
+them from another: the producer blocks when full and the consumer blocks when
+empty, and strict FIFO order proves no wakeup was lost and no wake was wasted.
+
+**Check:** why is `wait(lock, pred)` equivalent to `while (!pred()) wait(lock);` —
+and why write the one-call form? → *Semantically the predicate form IS that loop:
+check, park, re-check on every wake. Writing it as one call makes the "always
+re-check" guarantee impossible to forget — and the check is atomic with respect to
+the mutex, so no notify can slip between the last check and the park.*
+
+## 6.17 Lock-free ≠ wait-free ≠ fast: cache lines and memory models
+
+Two vocabulary upgrades interviews ask for. **Lock-free** means: at least one
+thread makes progress in a bounded number of steps — but an unlucky thread can
+starve (spin, retry, fail CAS repeatedly). **Wait-free** means: *every* thread
+finishes in a bounded number of steps — no starvation, at the cost of usually more
+work per operation. And lock-free is *not* automatically faster: a contended atomic
+word is a **cache-line bouncing** contest — every RMW claims the line exclusively,
+invalidating every other core's copy, and the next core's access is a
+coherence-miss round-trip. Under heavy contention a well-behaved mutex (which
+parks losers and lets the line settle) can beat a CAS loop. Lock-free bounds the
+worst-case *system* progress; it bounds nothing about per-operation cost.
+
+The same goes for the memory model. x86 is **TSO** (total store order): stores
+are never reordered with later stores, loads never with earlier loads — the only
+reordering the hardware lets you observe is store→load. ARM/POWER are **weakly
+ordered**: many more reorderings are permitted, so the acquire/release fences this
+chapter uses are *more* load-bearing there — code that "works by accident" on x86
+can tear on ARM.
+
+The seqlock's reader shows the price lock-free can charge a *reader*: no blocking,
+but a retry loop that re-reads the payload whenever a write slipped in.
+
+```cpp
+bool read(T& out) const {
+    for (;;) {
+        const unsigned s1 = seq_.load(std::memory_order_acquire);
+        if (s1 & 1u) continue;                    // ODD: write in flight -> retry
+        const T snapshot = payload_;              // read the payload
+        std::atomic_thread_fence(std::memory_order_acquire);
+        const unsigned s2 = seq_.load(std::memory_order_relaxed);
+        if (s1 == s2) {                          // counter unchanged -> stable
+            out = std::move(snapshot);
+            return true;
+        }
+        // s2 != s1: a write slipped in between — retry from scratch.
+    }
+}
+```
+
+**Check:** why can a mutex-based counter beat a lock-free CAS-loop counter under
+heavy contention? → *The CAS loop makes every loser retry an RMW that claims the
+cache line exclusively — the line bounces between cores and each hop is a
+coherence-miss round-trip. A mutex parks the losers in the scheduler, the line
+settles in one core's cache, and throughput goes up. "Lock-free" is a guarantee
+about the system, not a speed promise about the operation.*
+
 ---
 
 ## Where the code lives
@@ -312,6 +582,12 @@ queue is drained; `submit()` after stop returns `false`. (§6.8–§6.9)
 | File | What it shows |
 |---|---|
 | `include/spsc/spsc.hpp` | Everything: `spsc_queue` (ownership model, acquire/release orders, the `t - h == N - 1` full test, power-of-two `static_assert`), `worker_pool` (`jthread` + `stop_source` trio, draining shutdown), and the `message` / `send_message` / `recv_message` release-acquire handshake. |
-| `main.cpp` | `demo06` — S1 capacity/FIFO, S2 100k items across threads, S3 pool draining + `stop_callback` cancellation, S4 message transfer; always-active `DEMO_CHECK`s (not `assert`) so failures survive Release builds. |
-| `tests/test06.cpp` | The CTest target — re-checks the queue across 10k index wraps, the two-thread transfer, pool drain-on-stop, and callback cancellation; `ctest` goes red if anything breaks. |
-| `CMakeLists.txt` | Build setup — `/std:c++latest /W4 /EHsc /permissive-` on MSVC, `demo06` + `test06` targets, `enable_testing()`. |
+| `include/sync/spinlock.hpp` | `spinlock`: test-and-test-and-set loop (`relaxed` TEST + pause, `acquire` SET), `_mm_pause`/`yield` fallback, `spinlock_guard` RAII, `try_lock`. |
+| `include/sync/seqlock.hpp` | `seqlock`: ODD/EVEN sequence counter, release/acquire fences on both sides, retrying readers that never block; the `triple` payload. |
+| `include/sync/treiber.hpp` | `treiber_stack`: CAS push/pop with `compare_exchange_weak` in retry loops, the expected-vs-desired re-link, and deferred reclamation (`recycled_` list) that keeps ABA from ever firing. |
+| `include/sync/deadlock.hpp` | `two_lock_counters`: two threads, two mutexes, reverse lock orders — `std::scoped_lock` deadlock-free. |
+| `include/sync/bounded_buffer.hpp` | `bounded_buffer`: two condition variables + predicate waits (`wait(lock, pred)`), `unique_lock` not `lock_guard`, spurious/lost-wakeup proof. |
+| `main.cpp` | `demo06` — S1 capacity/FIFO, S2 100k items across threads, S3 pool draining + `stop_callback` cancellation, S4 message transfer, S5 spinlock exact total, S6 seqlock zero torn reads, S7 Treiber every element once, S8 reverse-order `scoped_lock`, S9 bounded-buffer FIFO; always-active `DEMO_CHECK`s (not `assert`) so failures survive Release builds. |
+| `tests/test06.cpp` | The first CTest target — re-checks the queue across 10k index wraps, the two-thread transfer, pool drain-on-stop, and callback cancellation; `ctest` goes red if anything breaks. |
+| `tests/test06b.cpp` | The second CTest target — spinlock exact total + `try_lock`, seqlock torn-read invariant, Treiber every-element-exactly-once, reverse-order `scoped_lock` sum, bounded-buffer blocking + strict FIFO. |
+| `CMakeLists.txt` | Build setup — `/std:c++latest /W4 /EHsc /permissive-` on MSVC, `demo06` + `test06` + `test06b` targets, `enable_testing()`. |

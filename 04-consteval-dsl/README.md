@@ -80,6 +80,22 @@ may depend only on template parameters. If the length were a runtime member, the
 couldn't read the string's size from the type — and the "string as compile-time data"
 trick would collapse.*
 
+Reading the parameter `const char (&s)[N]`, from the identifier `s` outward:
+
+1. `&s` declares `s` a **reference**; `[N]` says it refers to an **array of N
+   `const char`s** — the literal itself, size included.
+2. The parens are what make it legal: without them, `const char s[N]` as a parameter
+   would decay to `const char*` (size lost), and `const char &s[N]` would parse as an
+   *array of references* (ill-formed). `(&s)` binds the reference first, then `[N]`
+   applies to it.
+3. Here `N` is the class's own template parameter, so nothing is deduced: the ctor
+   accepts a literal of **exactly** N bytes — `cstring<9>{"concepts"}` binds (8 chars +
+   `'\0'` = 9), `cstring<9>{"hi"}` does not compile. (The sibling `str_span` ctor and
+   `parse` wrap the same declarator in `template<std::size_t N>` so `N` is *deduced*
+   instead.)
+4. The loop copies all N bytes — terminating `'\0'` at `s[N-1]` included — into the
+   member `char d[N]`; `consteval` guarantees that happens only in constant expressions.
+
 ## 4.4 The type-level AST: the expression *is* its type
 
 Here's the trick that makes this chapter unusual: the value of an expression lives in its

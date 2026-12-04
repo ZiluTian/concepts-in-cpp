@@ -12,6 +12,8 @@ include_directories(${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 add_executable(demo06 main.cpp)
 add_executable(test06 tests/test06.cpp)
+add_executable(test06b tests/test06b.cpp)
 
 enable_testing()
 add_test(NAME test06 COMMAND test06)
+add_test(NAME test06b COMMAND test06b)
