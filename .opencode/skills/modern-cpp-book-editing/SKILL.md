@@ -38,6 +38,16 @@ modern C++ clicks a chapter from the site and needs to be *taught*, not handed s
   an expression, a variable, an object, or a type — e.g. "the name `x` is an lvalue
   expression", not "lvalues have identity". Never leave the reader guessing whether a
   comment describes the lhs, the rhs, or the whole expression.
+- **Decompose every non-obvious syntax at first use.** If a snippet or prose line
+  contains a syntactic element a motivated beginner would stall on — declarators
+  (e.g. `const char (&s)[N]` = *reference to an array of N const char*, parens forced
+  so the size survives decay), template parameter lists (which parameter is deduced vs
+  fixed by the class), lambda capture lists, `requires`/concept clauses, `&&`-qualified
+  members, memory-order arguments, CAS argument lists — the prose must say, in 2–5
+  numbered steps, what it is, what each part refers to, and why it is written that way.
+  Never assume declarator-precedence or deduction rules are known. If the same
+  construct is already walked through elsewhere in the same chapter, a cross-reference
+  is enough; do not repeat the walkthrough.
 
 - **Problem first, always.** Open each section with the concrete problem — what
   breaks, what error you'd get, what you can't express — *before* the construct that
