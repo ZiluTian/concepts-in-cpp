@@ -1,0 +1,25 @@
+# Build outputs (root build/ and every chapter's build/)
+build/
+
+# Compiled objects, binaries, and debug artifacts
+*.obj
+*.exe
+*.pdb
+*.ilk
+*.lib
+*.exp
+
+# CMake / Visual Studio generated files
+CMakeFiles/
+CMakeCache.txt
+*.sln
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+
+# Editor / OS noise
+.vs/
+.idea/
+*.user
+Thumbs.db
+.DS_Store
