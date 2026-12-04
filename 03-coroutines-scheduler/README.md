@@ -1,161 +1,349 @@
-# 03 — Coroutines: a single-threaded task scheduler
+# Chapter 03 — Coroutines: a single-threaded scheduler (`coroutines-scheduler`)
 
-A from-scratch **cooperative concurrency** engine: a lazy, move-only
-`task<T>` (the hand-rolled version of what `std::expected`-era C++23/26
-call a *sender* or what C++26's `std::coroutine`-based `std::execution`
-relies on), a ready-queue event loop with a **virtual clock**, `yield()` /
-`sleep()` awaitables, a structured-concurrency `gather_group`, and — as the
-counterpoint — C++23's **pull-based** `std::generator`.
+> 🎯 **The one sentence:** a coroutine is a *function the compiler rewrites into a
+> resumable state machine* — and this chapter builds a **single-threaded task
+> scheduler** where a hand-rolled `task<T>`, three-function awaitables, and a
+> **virtual clock** drive every coroutine frame deterministically, with
+> `std::generator` as the pull-based mirror. Read §3.1–§3.4 to learn the protocol,
+> §3.5–§3.6 for `task<T>`'s internals, §3.7–§3.10 for the scheduler, gather, and the
+> generator, §3.12 to test yourself.
 
-Everything is deterministic: FIFO ready queue + scheduler-advanced time, so
-the demo asserts *exact transcripts* of what runs when.
+**How to read this chapter:** each section is bite-sized — a plain-English explanation,
+a small snippet taken verbatim from the library, and a **Check:** question with the
+answer right after it. Don't scroll past a Check without answering it in your head.
 
-## Concepts illustrated
+---
 
-| # | Feature | Where |
-|---|---------|-------|
-| 1 | the coroutine protocol: `promise_type`, `get_return_object`, `initial_suspend`, `final_suspend` | `include/coro/coro.hpp` |
-| 2 | **lazy** tasks (`initial_suspend → suspend_always`) vs eager (`suspend_never`) | `task<T>::promise_type` |
-| 3 | move-only, single-consumer `task<T>` (+ `void` full specialization) | `task<T>`, `task<void>` |
-| 4 | custom `awaiter` for `co_await task` (continuation registration) | `task::awaiter` |
-| 5 | **asynchronous** `final_suspend` (enqueue the continuation, never resume inline) | `final_awaitor` |
-| 6 | the event loop: ready queue + virtual-clock timers, one thread | `scheduler::run_until_complete` |
-| 7 | `yield()` / `sleep()` as tiny wrapper coroutines | `coro::yield`, `coro::sleep` |
-| 8 | structured concurrency: `gather_group` + exception counting | `gather_group`, `child_wrapper` |
-| 9 | `std::move_only_function` (C++23) — the only way to store a callable that returns a move-only `task` | `gather_group::spawn` + `static_assert` |
-| 10 | exception propagation through `co_await` (`exception_ptr` in the promise) | `task::awaiter::await_resume` |
-| 11 | **push vs. pull**: `task` (push, needs a scheduler) vs `std::generator` (pull, needs none) | `main.cpp` S5–S6 |
-| 12 | `std::noop_coroutine` as the "stay suspended at final" token | `final_awaitor::await_suspend` |
+## 3.1 What a coroutine is: a function that can pause
 
-## The deep cut: who destroys a coroutine's state?
-
-The whole design hinges on one invariant, and one easy-to-break rule:
-
-> **A started, not-done task is always in exactly one queue (ready or timers),
-> and its frame is destroyed by exactly one owner, at a moment when no
-> `resume()` of that task is on the stack.**
-
-- `co_await t` **moves the handle out** of `t` into the awaiter
-  (`operator co_await() &&`); the awaited frame is destroyed by the awaiter
-  in `await_resume` — after the value/exception have been extracted.
-- A *spawned* (fire-and-forget) task is owned by the scheduler's
-  `std::deque<task<void>>` (stable addresses); its `final_suspend` calls a
-  scheduler-set `on_done`, which registers it for destruction **after the
-  pump iteration's `resume()` has returned** — never inline.
-- `final_suspend` therefore never resumes the continuation itself; it
-  *enqueues* it and returns `std::noop_coroutine()` ("suspension forever").
-  This keeps the resume stack shallow and is the standard "asynchronous
-  completion" pattern.
-
-### The trap this project caught (and why the `static_assert`s exist)
-
-`std::coroutine_handle` is **trivially copyable** — `std::move(handle)` is a
-*copy*; the source is not nulled. If `operator co_await()` "moves" the handle
-into the awaiter with a plain `std::move`, the (usually temporary) `task`
-object still points at the frame, and its destructor destroys a frame the
-awaiter already freed: a **silent double-destroy** that only crashes when the
-allocator happens to reuse the block (it usually does). The fix:
+A normal function runs start-to-finish on someone's stack. A **coroutine** does the
+opposite: `co_await` *suspends* it mid-function, and something else can *resume* it
+later. The locals and the suspension point live in a compiler-built **frame** (heap
+state), and `std::coroutine_handle` is a typed pointer to that frame. You never manage
+the frame yourself — the compiler calls hooks on a nested `promise_type` you provide.
 
 ```cpp
-awaiter operator co_await() && {
-    return awaiter{std::exchange(h_, {})};   // null the source explicitly
+// ---- scenario 1: FIFO interleaving through yield() -------------------------
+coro::task<void> A() { say("A-1"); co_await coro::yield(); say("A-2"); }  // <- suspend/resume in one line
+coro::task<void> B() { say("B-1"); co_await coro::yield(); say("B-2"); }
+```
+
+A and B each yield once, and because the scheduler is FIFO the demo's transcript is
+exactly `A-1 B-1 A-2 B-2`: each `say` after a `co_await` runs only when the scheduler
+resumes that frame.
+
+**Check:** what is stored in a coroutine's frame, and who owns it? → *The locals,
+parameters, and the exact suspension point — a heap allocation the compiler builds.
+Ownership is the hard part of this whole chapter: §3.5–§3.6 give the frame exactly one
+destroyer.*
+
+## 3.2 The coroutine protocol: `promise_type` hooks, and why tasks are lazy
+
+The compiler never calls your coroutine directly — it calls hooks on its
+`promise_type`. `get_return_object` builds the `task<T>` (the handle wrapper the caller
+holds), `initial_suspend` decides whether the body runs at creation, `final_suspend`
+runs when it completes, and `return_value` / `unhandled_exception` carry the result out.
+Here `initial_suspend` returns `std::suspend_always`, so the task is **lazy**: calling
+`A()` returns an inert handle and runs *nothing*.
+
+```cpp
+        // --- the coroutine protocol (what an interview expects you to name) ---
+        task<T> get_return_object() {
+            // MSVC quirk: coroutine_handle has no standard from_this();
+            // from_promise(*this) is the portable way to self-identify.
+            return task<T>{std::coroutine_handle<promise_type>::from_promise(*this)};
+        }
+
+        // LAZY: do not start on the creator's stack.
+        std::suspend_always initial_suspend() noexcept { return {}; }  // <- lazy start
+```
+
+(One toolchain note: under `/std:c++latest` — C++26 — coroutine bodies must say
+`co_return` explicitly; a bare `return` is no longer treated as one.)
+
+**Check:** what changes if `initial_suspend` returned `suspend_never` (eager)? → *The
+body would run immediately, on the **creator's** stack — wrong for a scheduler that must
+decide *when* work runs, and it breaks the "spawn a batch, then run" pattern.*
+
+## 3.3 Awaitables: `await_ready` / `await_suspend` / `await_resume`
+
+`co_await x` asks `x` for an **awaiter** — an object with exactly three functions.
+`await_ready`: "can we skip suspending?" (true → run straight through).
+`await_suspend(waiter)`: "park the waiter" — register it, enqueue it, or set a timer;
+this is where every scheduling decision lives. `await_resume`: "what did you produce?" —
+a value, or a rethrown exception. `yield()` is the smallest possible awaiter: it always
+suspends, and parking means "put me at the back of the ready queue".
+
+```cpp
+inline task<void> yield() {
+    struct awaitor {
+        bool await_ready() const noexcept { return false; }             // <- always suspend
+        void await_suspend(std::coroutine_handle<> h) noexcept {
+            scheduler::current().enqueue(h);                            // <- park at the back
+        }
+        void await_resume() noexcept {}                                 // <- no value to deliver
+    };
+    co_await awaitor{};
 }
 ```
 
-This is the exact bug the in-demo checks exist to catch — a fresh
-`co_await coro::yield()` crashed this project until the `exchange` was in.
+**Check:** what happens when `await_ready()` returns `true`? → *Suspension is skipped
+entirely: `await_suspend` never runs and `await_resume` is called immediately. That's
+the "already done" fast path — `task`'s own awaiter uses it for finished tasks (§3.6).*
 
-## Design decisions worth knowing
+## 3.4 Symmetric transfer: `await_suspend` may return a handle
 
-1. **Lazy by default.** `initial_suspend() → suspend_always` means the body
-   runs only when the scheduler resumes it. (`suspend_never` would run the
-   body at creation, on the *creator's* stack — wrong for a scheduler that
-   must control when work runs; it also breaks "spawn a batch, then run".)
-2. **Virtual clock.** `sleep(d)` registers a deadline in a `std::map`; when
-   the ready queue drains, the pump jumps `now` to the earliest deadline.
-   No real waiting, fully deterministic — the demo checks exact ordering and
-   the exact virtual time (`now == 10ms` after the S2 scenario).
-3. **One continuation per task** (like a move-only future). `co_await`-ing
-   the same task twice is ill-defined; the promise stores a single
-   `coroutine_handle<> continuation`.
-4. **`std::move_only_function<task<void>()>`** (C++23) in `gather_group`:
-   `std::function` requires a *CopyConstructible* callable and a copyable
-   return type in the standard — a task-returning lambda is neither. The
-   header's `static_assert` proves `std::move_only_function` accepts a
-   move-only callable (note: MSVC's `std::function` *deviates* and also
-   accepts move-only callables — verified by probe; don't rely on it).
-5. **`std::generator` is the pull-based twin.** No scheduler, no queue: the
-   consumer's `++it` *is* the resumption. S6 proves laziness: constructing a
-   generator runs no body; `begin()` runs up to the first `co_yield`;
-   destroying it cleans the frame.
+`await_suspend` is allowed to return `std::coroutine_handle<>` — that's the
+**symmetric transfer** protocol: return a real handle and the runtime tail-calls
+`resume()` on it instead of unwinding to the resumer, keeping the resume stack flat.
+This scheduler deliberately does *not* take the tail call: `final_suspend` marks the
+task done, **enqueues** the continuation, and returns `std::noop_coroutine()` ("stay
+suspended forever"). That's the asynchronous-completion pattern: the pump resumes the
+waiter on a later iteration, and finished frames get destroyed at a safe moment (§3.8).
 
-## MSVC 14.44 / `/std:c++latest` (C++26) quirks documented here
+```cpp
+            std::coroutine_handle<> await_suspend(std::coroutine_handle<promise_type> h) noexcept {
+                auto& p = h.promise();
+                p.done_ = true;
+                if (p.continuation) {
+                    // Asynchronous hand-off: let the pump resume the waiter.
+                    // (Resuming inline here would run the waiter's destructor
+                    //  of our temp task *inside* our resume() — deep and fragile.)
+                    detail::resume_later(p.continuation);               // <- enqueue, don't resume inline
+                }
+                // <- symmetric transfer: await_suspend returns a handle; noop = "suspended forever"
+                return std::noop_coroutine(); // stay suspended; we are done
+            }
+```
 
-- In C++26, **`return` inside a coroutine is no longer a `co_return`** — the
-  body uses `co_return;` explicitly (and MSVC warns C4715 "not all control
-  paths return a value" for *void* coroutine lambdas that end with
-  `co_await` and no visible `co_return;` — add the explicit `co_return;`).
-- **Two-phase lookup**: `task<T>` is a template, so non-dependent names
-  (`scheduler::current()`) inside it bind at the point of definition, where
-  `scheduler` is still incomplete. The workaround is `coro::detail::`
-  *function templates* (`start_fresh`, `resume_later`) — a template call is
-  *dependent*, so lookup is deferred to instantiation (after `scheduler` is
-  complete).
-- `coroutine_handle` has `from_promise(*this)` but **no standard
-  `from_this()`** — self-identification in `get_return_object` goes through
-  `from_promise`.
-- `std::noop_coroutine` is a *function*: it must be **called**
-  (`return std::noop_coroutine();`), and the returned handle is resumed as a
-  no-op by the runtime.
+**Check:** why not just resume the continuation inline, right here? → *An inline resume
+nests `resume()` calls (the stack grows with await depth) and runs the waiter's cleanup
+*inside* the awaited frame's own `resume()` — exactly when destruction is most fragile.
+Enqueuing keeps every stack shallow.*
 
-## Build & run (standalone)
+## 3.5 `task<T>`: a move-only, single-consumer handle
+
+`task<T>` is the handle wrapper the caller holds: copies are deleted, moves transfer the
+handle and null the source. A task has exactly **one** continuation — like a move-only
+future, `co_await`ing the same task twice is ill-defined. The header ends with
+`static_assert(!std::is_copy_constructible_v<coro::task<int>>)` to prove it, and
+`~task()` destroys whatever frame is still alive (including one never started).
+
+```cpp
+    task(const task&) = delete;
+    task& operator=(const task&) = delete;                              // <- no copies: one frame, one owner
+
+    task(task&& o) noexcept : h_(std::exchange(o.h_, {})) {}            // <- exchange, not std::move (see §3.6)
+    task& operator=(task&& o) noexcept {
+        if (this != &o) {
+            if (h_) h_.destroy();
+            h_ = std::exchange(o.h_, {});
+        }
+        return *this;
+    }
+```
+
+**Check:** why delete copy instead of reference-counting the frame? → *Two owners would
+both believe they must destroy the frame, and the coroutine model has no shared
+ownership. Move-only makes "exactly one destroyer" a type-system guarantee.*
+
+## 3.6 `co_await task<T>`: the awaiter extracts the result — and owns the frame
+
+`co_await` on a task goes through a small awaiter. `await_ready` is true only when the
+task is done; `await_suspend` registers the waiter as the task's continuation and
+*starts* the task if it's fresh; then `await_resume` moves out the value, **destroys the
+frame**, and rethrows any `exception_ptr` the promise caught — so an exception thrown
+inside a task rethrows at your `co_await` point, like a function call. Note the
+`&&`-qualified `operator co_await`: it takes the handle *out* with `std::exchange`,
+because `std::coroutine_handle` is trivially copyable — a plain `std::move` would copy
+it, and the temporary task's destructor would double-destroy the frame.
+
+```cpp
+        T await_resume() {
+            auto& p = h.promise();
+            T out = p.value ? std::move(*p.value) : T{};
+            auto ex = p.exception;
+            // <- the frame is destroyed HERE, after value/exception extraction
+            h.destroy(); // the awaited state is now ours
+            h = {};
+            if (ex) std::rethrow_exception(ex);                         // <- exceptions cross co_await
+            return out;
+        }
+```
+
+```cpp
+    awaiter operator co_await() && {                                    // <- only rvalues (temporaries) may be awaited
+        // CRITICAL: std::coroutine_handle is trivially copyable — std::move on
+        // it does NOT null the source. Explicitly take the handle out with
+        // exchange so the task object becomes inert; otherwise its destructor
+        // would destroy a frame the awaiter already freed (double destroy).
+        return awaiter{std::exchange(h_, {})};                          // <- null the source explicitly
+    }
+```
+
+**Check:** what exactly breaks if `operator co_await()` used `std::move(h_)` instead of
+`std::exchange(h_, {})`? → *`std::move` on a trivially-copyable handle just copies it;
+the source task still holds the handle, and its destructor destroys a frame the awaiter
+already freed — a silent double-destroy that only crashes when the allocator happens to
+reuse the block.*
+
+## 3.7 `yield()` and `sleep()`: awaitables that hand work back to the clock
+
+`yield()` (§3.3) re-enqueues the waiter at the back of the ready queue — "give the next
+task a turn". `sleep()` is its time-aware twin: instead of really waiting, it registers
+a deadline on the scheduler's **virtual clock** (`now + d` in a timer map). No thread
+sleeps, so a whole event loop's timing is testable in milliseconds — and fully
+deterministic: the demo asserts exact transcripts and exact virtual time.
+
+```cpp
+inline task<void> sleep(std::chrono::steady_clock::duration d) {
+    struct awaitor {
+        std::chrono::steady_clock::duration d;
+        bool await_ready() const noexcept { return false; }
+        void await_suspend(std::coroutine_handle<> h) noexcept {
+            auto& s = scheduler::current();
+            s.schedule(h, s.now() + d);                                 // <- deadline in the timer map, not a real wait
+        }
+        void await_resume() noexcept {}
+    };
+    co_await awaitor{d};
+}
+```
+
+**Check:** one sentence each — what does `yield()` park on, and what does `sleep()`
+park on? → *`yield()` parks on the ready queue (fair interleaving, no time); `sleep()`
+parks on a deadline in the timers map, and deadlines fire in order — but only after the
+ready queue drains (§3.8).*
+
+## 3.8 The scheduler: a ready queue plus a virtual clock
+
+The scheduler is one thread and two data structures: a FIFO `ready_` deque of handles
+and a `timers_` map of deadlines. The pump (`run_until_complete`) resumes the front of
+the ready queue; when the ready queue empties but timers remain, it jumps the virtual
+clock `now_` to the earliest deadline and moves that handle into the ready queue. Ready
+work always beats the clock — which is why scenario S2's transcript is exactly
+`T0-now T0-later T2@5 T2@5y T1@10`, ending with `now == 10ms`.
+
+```cpp
+        while (!ready_.empty() || !timers_.empty()) {
+            if (ready_.empty()) {
+                // Drained: jump the virtual clock to the next deadline.
+                auto it = timers_.begin();
+                now_ = it->first;                                       // <- the clock only jumps when NO work is ready
+                ready_.push_back(it->second);
+                timers_.erase(it);
+                continue;
+            }
+            auto h = ready_.front();
+            ready_.pop_front();
+            h.resume();                                                 // <- FIFO: oldest ready task resumes first
+```
+
+**Check:** what would change if the loop advanced the clock *before* draining the ready
+queue? → *A 1 ms timer could preempt work that was already runnable "now" — time would
+overtake priority. The demo's exact-transcript checks (S1, S2) would fail.*
+
+## 3.9 `gather_group`: structured concurrency in one `co_await`
+
+`gather_group` is this chapter's structured-concurrency tool: `spawn(child)` stores a
+child factory, and `co_await g` suspends the parent until *all* children finish. The
+group's `await_suspend` spawns every child wrapped in `child_wrapper` — which catches
+exceptions and counts them in `failures_` — and each completion decrements `remaining_`;
+the last one enqueues the parent. Scenario S3 shows it: three children, one throws, and
+the demo checks results `[1, 2]` with `failures == 1`. The factories are stored as
+`std::move_only_function<task<void>()>` (C++23), because `std::function` demands a
+copyable callable with a copyable return type — a task-returning lambda is neither.
+
+```cpp
+    explicit gather_group(scheduler* s) : sched_(s) {}
+
+    void spawn(std::move_only_function<task<void>()> f) {               // <- C++23: std::function can't store this
+        children_.push_back(std::move(f));
+        ++remaining_;
+    }
+```
+
+**Check:** why `std::move_only_function` and not `std::function`? → *`std::function`
+requires a CopyConstructible callable and a copyable return type; `task` is move-only.
+The header's `static_assert` proves `std::move_only_function` accepts a move-only
+callable. (Aside: MSVC's `std::function` deviates and accepts them anyway — don't rely
+on it.)*
+
+## 3.10 `std::generator`: the pull-based counterpoint
+
+`std::generator` (C++23) is the twin on the other side of the push/pull spectrum: no
+scheduler, no queue — the consumer's `++it` *is* the resumption, and `co_yield` hands a
+value back through the iterator. The frame dies when the iterator/owner is destroyed, so
+there is nothing to leak and nothing to schedule. The demo proves the laziness (S6):
+constructing a generator runs its body **zero** times, `begin()` runs it up to the first
+`co_yield`, and each `++it` runs it one more step.
+
+```cpp
+// ---- scenario 5: std::generator — the PULL-based lazy twin ------------------
+std::generator<int> fib() {
+    int a = 0, b = 1;
+    for (;;) { co_yield a; int next = a + b; a = b; b = next; }         // <- co_yield suspends, handing a value to the iterator
+}
+```
+
+**Check:** what runs if you call `fib()` and never iterate it? → *Nothing: the frame is
+created suspended at `initial_suspend`, exactly like a lazy `task` (§3.2) — the body
+only starts when `begin()` resumes it to the first `co_yield`. Generators pull; tasks
+get pushed.*
+
+## 3.11 Run it yourself
 
 ```powershell
 cmake -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
-ctest --test-dir build -C Release --output-on-failure
-.\build\Release\demo03.exe
+ctest --test-dir build -C Release --output-on-failure   # the CTest target
+.\build\Release\demo03.exe                              # the demo
 ```
 
-One-line no-CMake build:
+`ctest` prints `test03: OK (all checks passed)`; `demo03.exe` prints the S1–S6 lines
+(the FIFO transcript `A-1 B-1 A-2 B-2`, `now = 10ms virtual`, gather results `[1, 2]`
+with one counted failure, fib `0 1 1 2 3 5`) and ends with
+`demo03: all in-demo checks passed`, exiting 0 — any failing in-demo check prints
+`DEMO CHECK FAILED: …` to stderr and exits 1.
 
-```powershell
-cmd /c "call ""C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"" >NUL && cl /nologo /std:c++latest /EHsc /W4 main.cpp /I include /Fe:demo03.exe && demo03.exe"
-```
+## 3.12 ❓ Interview
 
-## Demo transcript (what the checks assert)
+**Q: What is a coroutine, mechanically?** — A function the compiler rewrites into a
+resumable state machine: locals and the suspension point live in a heap **frame**,
+`std::coroutine_handle` is a typed pointer to it, and `promise_type` is your channel of
+hooks (`get_return_object`, `initial_suspend`, `final_suspend`, `return_value`,
+`unhandled_exception`) that the compiler calls. (§3.1–§3.2)
 
-- **S1 — FIFO interleaving:** `A` and `B` each `yield()` once →
-  `A-1 B-1 A-2 B-2` (spawn order is preserved through the ready queue).
-- **S2 — virtual clock:** `T1` sleeps 10, `T2` sleeps 5 then yields, `T0`
-  yields → `T0-now T0-later T2@5 T2@5y T1@10`, and `now == 10ms` (ready work
-  always drains before the clock jumps; deadlines fire in order).
-- **S3 — gather:** 3 children, one throws → results `[1, 2]`, `failures == 1`
-  (exceptions are caught *in the child wrapper*, counted, and the group still
-  completes).
-- **S4 — value + exception:** `co_await make_value(7) == 7`; `co_await boom()`
-  rethrows `std::runtime_error("boom")` at the await point.
-- **S5 — generator:** pull-based Fibonacci `0 1 1 2 3 5`.
-- **S6 — generator laziness:** body runs 0 times on construction, 1 on
-  `begin()`, 2 after one increment; destruction stops it cleanly.
+**Q: Lazy vs. eager — what does `initial_suspend` decide?** — `suspend_always` = lazy:
+the body runs only when someone resumes the handle, which is what a scheduler needs;
+`suspend_never` = eager: the body runs at creation, on the creator's stack. (§3.2)
 
-## Key interview takeaways
+**Q: What are the three awaitable functions?** — `await_ready` (skip suspending if
+already done), `await_suspend` (park the waiter: register a continuation, enqueue, or
+set a timer — and optionally return a handle for symmetric transfer), `await_resume`
+(extract the value or rethrow). (§3.3)
 
-- **Name the protocol.** `promise_type` / `get_return_object` /
-  `initial_suspend` / `co_yield` / `co_await` / `final_suspend` /
-  `return_value` / `unhandled_exception` — and *why lazy*
-  (`suspend_always` initial) for a scheduler.
-- **Ownership is the hard part.** Every frame has exactly one destroyer at
-  exactly one time: the awaiter (for `co_await`ed tasks) or the scheduler
-  (for spawned ones). "Who frees the coroutine state, and when?" is the
-  classic follow-up — and the `std::coroutine_handle` is trivially-copyable
-  gotcha is the classic *bug*.
-- **Push vs. pull.** `task` = push (a scheduler drives resumption;
-  single-consumer; exceptions travel in an `exception_ptr`).
-  `std::generator` = pull (the consumer drives resumption; values travel
-  through the iterator; the frame dies when the iterator/owner does).
-- **Structured concurrency** in one sentence: `co_await g` starts all
-  children, the group counts completions, and enqueues the parent exactly
-  when the last child finishes; failures are isolated per child.
-- **Determinism as a feature:** a virtual clock lets you `static_assert`-style
-  test a whole event loop in milliseconds, with exact transcript checks.
+**Q: Who destroys a coroutine frame, and when?** — Exactly one owner, at a moment when
+no `resume()` of that task is on the stack: the awaiter for `co_await`ed tasks (in
+`await_resume`, after the value/exception is extracted), or the scheduler for spawned
+tasks (at the end of a pump iteration, never inline). (§3.4, §3.6, §3.8)
+
+**Q: What is the `std::coroutine_handle` gotcha?** — It is trivially copyable:
+`std::move(h)` *copies* and leaves the source non-empty. Hand handles off with
+`std::exchange` or you get a silent double-destroy. (§3.6)
+
+**Q: Push vs. pull: `task` vs. `std::generator`?** — `task` is push: a scheduler drives
+resumption, it needs an event loop, it is single-consumer, and exceptions travel as an
+`exception_ptr`. `std::generator` is pull: the consumer's `++it` is the resumption, no
+scheduler is involved, and the frame dies with the iterator. (§3.5, §3.10)
+
+---
+
+## Where the code lives
+
+| File | What it shows |
+|---|---|
+| `include/coro/coro.hpp` | Everything: `task<T>` / `task<void>` (promise protocol, lazy `initial_suspend`, asynchronous `final_awaitor`, move-only semantics, the `co_await` awaiter with the `std::exchange` hand-off), the `scheduler` (ready queue + virtual-clock pump), `yield()` / `sleep()` awaitables, `gather_group` + `child_wrapper`, and the move-only `static_assert` proofs at the end. |
+| `main.cpp` | `demo03` — six scenarios S1–S6: FIFO interleaving, the virtual-clock transcript, gather with one throwing child, value + exception through `co_await`, generator fib, and generator laziness; always-active `DEMO_CHECK`s (not `assert`) so failures survive Release builds. |
+| `tests/test03.cpp` | The CTest target — the same deterministic transcripts (plus a fire-and-forget `spawn` check); prints `test03: OK (all checks passed)` or fails with a count. |
+| `CMakeLists.txt` | Builds `demo03` + `test03` with `/std:c++latest /W4 /EHsc /permissive-` on MSVC and registers `test03` with CTest. |

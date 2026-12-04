@@ -1,0 +1,87 @@
+---
+name: Modern C++ Book Editing
+description: Write or revise a concepts-in-cpp chapter README as a bite-sized, self-checking teaching lesson — explain each concept in plain English, show a verbatim snippet, and test understanding inline — instead of a reference sheet the reader must reverse-engineer from the source.
+---
+
+## When to use
+
+Use this whenever you edit a chapter `README.md` in `concepts-in-cpp`, or add a new
+chapter. The failure mode to avoid: a "reference sheet" — a concept table plus a pile of
+"key takeaways" that dumps the reader into `main.cpp` with no prose. A beginner keen on
+modern C++ clicks a chapter from the site and needs to be *taught*, not handed source.
+
+## The shape of a good chapter (mirror `01-concepts-geometry/README.md`)
+
+1. **One-sentence thesis** in a blockquote right under the H1, plus a "how to read this
+   chapter" line telling the reader each section is bite-sized with an inline Check.
+2. **Bite-sized sections**, one idea each (`## 1.1`, `## 1.2`, …). Each section is:
+   - **Explain** the concept in 2–4 sentences of plain English — *why it exists* and
+     *what changes*, not a restatement of the signature.
+   - **Show a small snippet copied verbatim** from the library (5–12 lines), with the
+     lines that matter annotated by `// <-` comments. Never paste a whole function body
+     the reader must decode.
+   - **End with a `**Check:**` question and the answer inline** in the same paragraph
+     style: `**Check:** why …? → *the answer, one or two sentences.*` This is the
+     comprehension test; the reader answers in their head before moving on.
+3. **A "Run it yourself" section** with the exact `cmake` / `ctest` / demo commands and
+   one sentence on what output to expect.
+4. **An `❓ Interview` section**: 4–6 bold Q/A pairs, the questions an interviewer
+   actually asks, each answered in one or two sentences with a cross-reference to the
+   section that proves it.
+5. **A "Where the code lives" table** mapping each file to what it demonstrates — so
+   the reader goes to the source *after* understanding, not before.
+
+## Rules of thumb
+
+- **Problem first, always.** Open each section with the concrete problem — what
+  breaks, what error you'd get, what you can't express — *before* the construct that
+  fixes it (MiniShield-book pattern: "state the concrete problem first: what would
+  break, why this step matters"). A construct without a problem is a label, not a lesson.
+- **Mental model before API.** Give a tiny value trace, diagram, or 3-line sketch
+  before the full signature. Trace real numbers through the code where possible
+  (e.g. the exact tick values in the geometry engine, the exact index arithmetic in
+  the SPSC queue).
+- **Explain, don't just label.** A glossary term or a table row is not teaching. Every
+  term on the site's flashcard must appear in prose somewhere in the chapter.
+- **One variable at a time.** When comparing two constructs (SFINAE vs concepts,
+  `if constexpr` vs plain `if`, partial-ordering overloads), change exactly one thing
+  and name what outcome flips.
+- **Verbatim snippets.** Copy real code from the header; keep it short; annotate the
+  load-bearing line. If you can't find a short snippet, the concept may need its own
+  section rather than a bullet.
+- **Check questions test reasoning, not recall.** "Why does `distance` need
+  `same_as<A,B>`?" beats "what does `distance` return?". The answer must be inline so
+  the reader can self-grade immediately.
+- **A small task per chapter.** End the lesson body with one tiny hands-on task with
+  an explicit insertion point ("add a `Pentagon` to `Scene` — what must change?") and
+  the command that verifies it. The learner owns the code.
+- **Track one concrete example through the chapter** where possible (here: the same
+  `Vec2` / geometry engine from §1.1 to §1.9), so abstractions accumulate instead of
+  resetting.
+- **Preserve the interview voice.** The reader is prepping for C++ interviews; say so,
+  and make the ❓ section the payoff.
+- **Verify before committing.** Build and run: `cmake --build build --config Release`,
+  `ctest --test-dir build -C Release`, and the demo exe. A README that claims a `static_assert`
+  or a demo output must match what the code actually does — run it, don't assume.
+- **The site renders this file.** `docs/index.html` fetches each `README.md` and renders
+  it as the "in-depth" chapter body, so the formatting above is also what readers see on
+  GitHub Pages. Keep headings/anchors stable.
+
+## Voice
+
+Write directly and concretely, to a reader *replaying* the lesson — never narrate
+anyone's progress, no invented dialogue, no "the reader has already run X". Prefer
+"An empty PHI worklist does not mean there are no cross-block values" over vague
+hand-waving. Short paragraphs; every sentence carries information.
+
+## Verification checklist
+
+- [ ] One-sentence thesis + "how to read" line present.
+- [ ] ≥ 6 bite-sized sections, each with explain + verbatim snippet + inline `**Check:**`.
+- [ ] A `## … Run it yourself` section with real commands.
+- [ ] A `## … ❓ Interview` section with 4–6 Q/A pairs.
+- [ ] A small hands-on task with an insertion point and a verifying command.
+- [ ] A "Where the code lives" table.
+- [ ] `cmake --build` clean (`/W4`), `ctest` 100%, demo exits 0 — and any snippet/output
+      quoted in the README matches the actual build.
+- [ ] No dead "reference-sheet-only" sections; every concept is taught in prose.

@@ -19,18 +19,23 @@ passes CTest, and its demo prints a guided tour ending in
 
 ## How to read this book
 
-1. **Read the chapter README first.** Each one opens with *why* the feature
-   exists, a table of *which concept lives where*, and closes with *key
-   interview takeaways* and the exact MSVC quirks/gaps hit along the way.
-2. **Read the header** (`include/<ns>/*.hpp`). It is the lesson: heavy
-   comments explain the *why* behind every line, including the standard's
-   reasoning and the traps.
+Every chapter README is a **bite-sized lesson**, not a reference sheet:
+
+1. **Read the chapter README** — it opens with a one-sentence thesis, then walks
+   through numbered sections (`§N.1`, `§N.2`, …). Each section explains *one* concept
+   in plain English, shows a small code snippet, and ends with a **Check:** question
+   and its inline answer. Answer each Check in your head before moving on.
+2. **Do the small task** at the end of the lesson body — one tiny change to the
+   chapter's code, with the command that verifies it.
 3. **Build and run the demo.** `demoNN.exe` is a scripted tour (sections S1,
    S2, …) that prints what it is proving as it goes.
-4. **Skim the test** (`tests/testNN.cpp`) for the rigorous version of the
-   same claims.
+4. **Then read the header** (`include/<ns>/*.hpp`) — now that you know *why* each
+   piece exists, the source reads as a recap, with heavy comments on the traps.
+5. **Close with the ❓ Interview section** and skim `tests/testNN.cpp` for the
+   rigorous version of the same claims.
 
 Each chapter is standalone — you can clone just one directory and build it.
+The same lessons are rendered on the [book site](https://zilitian.github.io/concepts-in-cpp/).
 
 ---
 

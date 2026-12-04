@@ -1,97 +1,339 @@
-# 07 — Capstone: `tinydb`, a fixed-shape table wearing every concept
+# Chapter 07 — Capstone: `tinydb`, one fixed-shape table wearing every concept
 
-One small in-memory table (`16 rows x 4 columns` of `int`) that exercises
-**all** of the course's tools at once, each as a distinct "front door" to
-the same storage:
+> 🎯 **The one sentence:** a capstone is where the tools you already have — ranges
+> (ch02), coroutines (ch03), `expected` (ch05), lock-free queues and `jthread`
+> (ch06) — all aim at *one* fixed-shape table (16 rows × 4 columns of `int`), and a
+> single storage-layout decision makes them all zero-copy views onto the same 64
+> ints. Read §7.1–§7.3 for the storage story, §7.4–§7.9 for each front door, §7.10
+> to run it, §7.11 for the interview drill.
 
-| front door | C++ feature | what it does here |
-|---|---|---|
-| `set`/`get`/`parse_row` | `std::expected` (C++23) | every fallible op returns `expected<_, tdb::err>` |
-| 2D access | `std::mdspan` (C++23, `layout_left`) | zero-copy view over one contiguous buffer |
-| `column(c)` | `std::span` + `std::ranges` pipelines | a column is contiguous → filter/transform |
-| `rows()` | `std::generator` (C++23) | lazily streams the valid rows |
-| `format_table` | `std::format` (C++20) | aligned rendering |
-| bulk import | `std::jthread` + SPSC op queue | 1000 writes applied by a worker thread |
+**How to read this chapter:** each section is bite-sized — a plain-English explanation,
+a small snippet taken verbatim from the library, and a **Check:** question with the
+answer right after it. Don't scroll past a Check without answering it in your head.
 
-## Why column-major? (the mdspan/layout discussion)
+---
 
-Storage is one `int[16*4]` buffer with offset `c * ROWS + r`
-(`layout_left`). The consequence drives the design:
+## 7.1 The stage: one fixed-shape table
 
-- **a column is contiguous** → `column(c)` is a plain
-  `std::span<const int, ROWS>` and runs through `std::views::filter` /
-  `transform` at memory-bandwidth speed;
-- **a row is strided** → a row view is a tiny accessor object
-  (`operator[]` computes `c * ROWS + r`), and the 2D front door is an
-  `mdspan` — whose whole reason to exist is exactly this: *one buffer, a
-  layout policy, and the indices do the rest*.
+Chapter 01 taught that a contract you can name beats a contract you hope for.
+`tinydb`'s contracts are its *shape* and its *errors*: `ROWS`/`COLS` make the schema
+part of every type, and the `err` enum names every way an operation can fail. The
+table itself is two members — a flat `std::array<int, ROWS * COLS> buf_` (one
+contiguous buffer) and `std::array<bool, ROWS> valid_` (which rows have ever been
+set). Every front door below is a view onto those two arrays.
 
-`mdspan` access on this toolchain is
-`view[std::array<std::size_t,2>{r, c}]` (chained `operator[]` is C++26).
+```cpp
+inline constexpr std::size_t ROWS = 16;   // <- the "schema": fixed at compile time
+inline constexpr std::size_t COLS = 4;
 
-## The `expected<void, E>` subtlety
+enum class err {
+    out_of_range,  // row/col index past the table
+    not_found,     // row not set
+    parse_error,   // malformed record
+};
+```
 
-`set`/`parse_row` return `expected<void, err>`, and **success is
-`return {};`** — because for `void T`, the *default-constructed* expected
-is in the VALUE state. For a non-void `T`, `return {};` would be the
-*error* state. That one-line difference (and why the default constructor
-depends on `T`) is a favorite interview trap.
+**Check:** why are `ROWS`/`COLS` `inline constexpr` globals instead of constructor
+arguments? → *Because the shape must be part of the **type**: §7.3's
+`std::extents<std::size_t, ROWS, COLS>` bakes 16×4 into every view, so strides and
+bounds are known at compile time. A runtime-shaped table would need dynamic extents
+and lose the zero-cost views.*
 
-## Demo transcript (what the checks assert)
+## 7.2 The layout decision: column-major
 
-- **S1 — expected access:** `set(0,1,42)` succeeds; `get(0,1)==42`;
-  unset row → `not_found`; `(ROWS,0)` / `(0,COLS)` → `out_of_range`.
-- **S2 — `parse_row`:** `"10, 20, 30, -40"` fills the row; too few, too
-  many, a junk field, and trailing text all → `parse_error`
-  (`from_chars` under the hood, exactly `COLS` fields required).
-- **S3 — ranges:** `column(0)` (a real span) through
-  `views::filter(>40)` → 1 hit; `views::transform(2x)` + manual reduce
-  over `column(1)` → `2*(2+60+6)` (unset rows contribute 0).
-- **S4 — generator:** `rows()` streams the valid rows `{2,5,9}` in order;
-  early exit costs nothing; a hand-rolled generator's body runs **3 of 10**
-  times after consuming 3 values (laziness, made measurable).
-- **S5 — format:** header + one line per valid row; exact aligned
-  substring of row 3 present.
-- **S6 — concurrency:** a `jthread` consumes an SPSC op queue and applies
-  1000 `set`s; every cell equals the *last* index that mapped to it
-  (recomputed independently); all 16 rows touched.
+The buffer is flat, but *which* flat? Cells live at offset `c * ROWS + r` —
+column-major. That one choice ripples through the whole API: a whole column is
+`ROWS` consecutive ints (which becomes a real `span` in §7.6), while a row's cells
+are `ROWS` apart, so a row gets a tiny hand-rolled accessor instead. This is the
+"which access pattern is hot?" question answered by a program: columns are analyzed
+in bulk, rows are rendered one at a time.
 
-## Build & run (standalone)
+```cpp
+struct row_view {
+    const int* data;                  // the column-major buffer
+    std::size_t r;
+
+    int operator[](std::size_t c) const { return data[c * ROWS + r]; }  // <- stride = ROWS: the layout in one line
+    std::size_t size() const { return COLS; }
+};
+row_view row(std::size_t r) const { return row_view{buf_.data(), r}; }
+```
+
+**Check:** why can't `row(r)` return a `std::span<const int>` the way `column(c)`
+will? → *A span is a pointer + length over **contiguous** memory. In column-major
+storage a row's cells are `ROWS` ints apart — there is nothing contiguous to point
+at, so the row gets an accessor whose `operator[]` does the stride arithmetic.*
+
+## 7.3 `std::mdspan`: the 2D front door (and its indexing quirk)
+
+`mdspan` is the one tool *new* in this chapter — C++23's multidimensional span: one
+buffer, a layout policy (`layout_left` = column-major, §7.2), extents, and the
+indices do the rest. Note the element type in the aliases: `int`, **not** `int*` —
+mdspan stores the data pointer itself, and the element is "what one index addresses"
+(the header's NOTE says exactly that). `cview()`/`mview()` build read-only and
+writable views over `buf_` on the fly — zero copies, zero storage.
+
+```cpp
+using extents_t  = std::extents<std::size_t, ROWS, COLS>;   // <- the shape, as a type
+// NOTE: the element type is `int` (NOT `int*`) — mdspan stores the data
+// pointer itself; element = "what one index addresses".
+using md_const_t = std::mdspan<const int, extents_t, std::layout_left>;
+using md_mut_t   = std::mdspan<int,       extents_t, std::layout_left>;
+
+md_const_t cview() const { return md_const_t{buf_.data(), extents_t{}}; }
+md_mut_t   mview()       { return md_mut_t{buf_.data(), extents_t{}}; }
+```
+
+Now the quirk. You would *love* to write `view[r][c]`, but chained `operator[]` on
+`mdspan` is C++26 and not available on this toolchain (MSVC `/std:c++latest` today) —
+so the header isolates the pre-C++26 spelling in one helper: `at(r, c)` hands back a
+`std::array<std::size_t, 2>{r, c}`, and every 2D access in the file goes through it.
+
+```cpp
+// The 2D index spelling that works before C++26.
+static constexpr std::array<std::size_t, 2> at(std::size_t r, std::size_t c) {
+    return {r, c};
+}
+```
+
+**Check:** what would change on a C++26 toolchain? → *Only the spelling: `at()`
+disappears and `mview()[at(r, c)]` becomes `mview()[r][c]`. Semantics — layout,
+strides, zero-copy — are identical, which is exactly why the header isolates the
+spelling in one helper.*
+
+## 7.4 `expected` on every fallible operation
+
+Chapter 05 taught `std::expected<T, E>` — the `optional` that names *why* it is
+empty. The capstone scales it to a whole API: `set`, `get`, and `parse_row` (§7.5)
+all return `expected<_, err>`, so §7.1's error taxonomy travels in every signature.
+It is also unignorable: per `main.cpp`'s comment, MSVC marks `expected`
+`[[nodiscard]]`, so even the demo's "cannot fail" setup calls must consume the
+result — hence its `set_expect_ok` helper.
+
+```cpp
+std::expected<void, err> set(std::size_t r, std::size_t c, int v) {
+    if (r >= ROWS || c >= COLS) return std::unexpected(err::out_of_range);
+    mview()[at(r, c)] = v;         // <- the mdspan write from §7.3
+    valid_[r] = true;
+    return {};                        // void T: default == VALUE state
+}
+```
+
+The subtlety is that last line. `set` returns `expected<void, err>`: for a `void`
+value type there is nothing to carry, so the default-constructed expected *is* the
+value state — `return {};` means **success**. `get` returns `expected<int, err>`,
+where the value must travel *inside* the expected, so it returns the mdspan read
+itself — and it can name two distinct failures: `out_of_range` (bad index) versus
+`not_found` (row never set).
+
+**Check:** why can `set` return a bare `{}` for success while `get` must
+`return cview()[at(r, c)];`? → *`set`'s return type is `expected<void, err>` — for
+`void` T the default-constructed expected is in the VALUE state, so `{}` **is**
+success (the code's own comment: "void T: default == VALUE state"). `get` carries an
+`int`, so it must return the value itself. Same `return` shape, opposite jobs.*
+
+## 7.5 `parse_row`: `from_chars` meets a fixed schema
+
+Chapter 05 also made `std::from_chars` the noexcept, allocation-free error producer;
+`parse_row` puts it to work on a record like `"10, 20, 30, -40"`. Because the schema
+is fixed (§7.1), the record must contain **exactly** `COLS` comma-separated
+integers: too few leaves cells silently unset, too many would overwrite — both are
+corruption, and both are `parse_error`. Junk fields and trailing text fail the same
+way; nothing throws, nothing allocates.
+
+```cpp
+const auto [ptr, ec] = std::from_chars(record.data(),
+                                       record.data() + record.size(), v, 10);
+if (ec != std::errc{} || ptr == record.data())   // no progress / overflow
+    return std::unexpected(err::parse_error);
+record = std::string_view(ptr,
+    static_cast<std::size_t>(record.data() + record.size() - ptr));
+if (col == COLS) return std::unexpected(err::parse_error);  // too many
+```
+
+**Check:** why does `parse_row` demand *exactly* `COLS` fields instead of "at least
+`COLS`"? → *Because the table's schema is fixed (§7.1): fewer fields leaves cells
+unset, more would overwrite — both are data corruption, so both are `parse_error`.
+The demo and the test check all four failure shapes: too few, too many, a junk
+field, and trailing text.*
+
+## 7.6 `span` + ranges: the column front door
+
+Here the layout decision pays off. Because a column is `ROWS` consecutive ints,
+`column(c)` returns a real `std::span<const int, ROWS>` — a pointer plus a
+compile-time size over memory that already exists, zero copies. That makes every
+column a first-class range, so chapter 02's `views::filter` / `views::transform`
+pipelines run on it directly: the demo filters `column(0)` for values > 40 (exactly
+one hit — the 50) and sums `2 * column(1)` to 136 (unset rows contribute 0). One
+toolchain note, straight from `main.cpp`: `std::ranges::reduce` is not in this MSVC
+yet, so the demo hand-rolls its sum.
+
+```cpp
+// ============================================================================
+// ranges front door: one CONTIGUOUS span per column (column-major!)
+// ============================================================================
+std::span<const int, ROWS> column(std::size_t c) const {
+    return std::span<const int, ROWS>(buf_.data() + c * ROWS, ROWS);
+}
+```
+
+**Check:** why does the span carry a *static* extent (`ROWS`) rather than the more
+familiar dynamic `std::span<const int>`? → *The shape is fixed at compile time
+(§7.1), so the size can live in the type: no runtime length member, no size
+mismatch possible — and the view still converts to every range concept the pipelines
+need. A dynamic extent would carry information the program already has.*
+
+## 7.7 `std::generator`: lazy row iteration
+
+Chapter 03 built a *push*-based `task<T>` scheduler; `std::generator` is its
+*pull*-based sibling — a coroutine that suspends at each `co_yield` and resumes when
+the iterator advances. `rows()` streams only the *valid* rows, in order, one
+`row_view` at a time: no `vector<row>` is ever built, and an early `break` means the
+remaining rows are never even computed. The demo makes laziness measurable (S4): a
+hand-rolled generator's body runs **3 of 10** times after consuming 3 values. One
+lifetime rule from the header: the coroutine frame captures `this` — consume the
+generator while the table is alive.
+
+```cpp
+std::generator<row_view> rows() const {
+    for (std::size_t r = 0; r < ROWS; ++r)
+        if (valid_[r])
+            co_yield row(r);   // <- suspend here; the next ++it resumes the body
+}
+```
+
+**Check:** what happens to the rows after the one you broke on? → *Nothing — the
+coroutine stays suspended at its last `co_yield`, and the loop body never runs
+again. That is the difference from returning a `std::vector`, which would have to
+materialize every valid row first.*
+
+## 7.8 The payoff: front doors composing
+
+`format_table` is where the front doors meet. It iterates `t.rows()` (the generator
+from §7.7), indexes each `row_view` with the strided `operator[]` from §7.2, and
+renders with `std::format`'s `{:>8}` right-alignment. No intermediate row container
+exists anywhere — the same 64 ints flow generator → `row_view` → `std::format` and
+come out as text. That is chapter 02's "views, not copies" principle applied to a
+2D structure.
+
+```cpp
+for (auto rv : t.rows()) {                                  // <- the generator, §7.7
+    out += std::format("{:<4}", std::to_string(rv.r));
+    for (std::size_t c = 0; c < COLS; ++c)
+        out += std::format("{:>8}", std::to_string(rv[c]));  // <- strided row access, §7.2
+    out += '\n';
+}
+```
+
+**Check:** why can `format_table` stream rows straight from the generator instead of
+collecting them into a `std::vector` first? → *Because `rows()` and `row_view` are
+both views: the coroutine suspends between yields, so at most one row is in flight
+at a time — only the output string grows, never a row container.*
+
+## 7.9 Bulk import: the SPSC queue + `jthread`
+
+The last front door is chapter 06's: a lock-free single-producer/single-consumer
+ring buffer plus a `std::jthread` worker. The queue needs no compare-and-swap
+because ownership is strict — the producer only writes `tail_`, the consumer only
+writes `head_`, and each *loads the other's* index with `acquire` while publishing
+its own with `release`: the memory model **is** the synchronization. A
+`static_assert` at the top of the class enforces the power-of-two size the mask
+`t & (N - 1)` requires. The main thread pushes 1000 `op`s (yielding while the ring
+is full); the worker pops each one and applies it through the `expected`-checked
+`set` from §7.4 — the capstone's pieces interacting across a thread boundary. When
+the queue drains *and* `all_pushed` is observed (an acquire/release pair), the
+worker breaks; `join()` returns before the demo verifies every cell holds the *last*
+index that mapped to it (S6).
+
+```cpp
+bool try_push(op o) noexcept {
+    const std::size_t h = head_.load(std::memory_order_acquire);  // <- the consumer's index
+    const std::size_t t = tail_.load(std::memory_order_relaxed);  // <- your own: relaxed suffices
+    if (t + 1 == h) return false;
+    buf_[t & (N - 1)] = o;
+    tail_.store(t + 1, std::memory_order_release);                // <- publish
+    return true;
+}
+```
+
+```cpp
+std::jthread writer = std::jthread([&] {
+    op o;
+    for (;;) {
+        if (q.try_pop(o)) {
+            if (!store.set(o.r, o.c, o.v).has_value()) ++bad_sets;
+        } else if (all_pushed.load(std::memory_order_acquire)) {
+            break;                          // queue drained, all in
+        } else {
+            std::this_thread::yield();
+        }
+    }
+});
+```
+
+**Check:** why `memory_order_acquire` on the *other* thread's index but `relaxed`
+on your own? → *Your own index is only ever written by you — no cross-thread
+visibility needed, so `relaxed` suffices. The other side's index must be
+acquire-loaded to pair with their release-store and see the payload they wrote
+before publishing (ch06's message-passing pattern).*
+
+## 7.10 Run it yourself
 
 ```powershell
 cmake -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
-ctest --test-dir build -C Release --output-on-failure
-.\build\Release\demo07.exe
+ctest --test-dir build -C Release --output-on-failure   # the CTest target
+.\build\Release\demo07.exe                              # the demo
 ```
 
-One-line no-CMake build:
+The CMake target already passes `/std:c++latest /W4` on MSVC — `mdspan`,
+`expected`, and `generator` all need it. Expect `test07: OK (all checks passed)`
+from ctest, and from the demo six scenario lines (S1–S6: expected access, parsing,
+ranges, generator laziness measured at 3-of-10, the formatted table, and the 1000-op
+`jthread` import), ending with `demo07: all in-demo checks passed` and exit code 0 —
+any failed `DEMO_CHECK` prints to stderr and exits 1 instead.
 
-```powershell
-cmd /c "call ""C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"" >NUL && cl /nologo /std:c++latest /EHsc /W4 main.cpp /I include /Fe:demo07.exe && demo07.exe"
-```
+## 7.11 ❓ Interview
 
-## Key interview takeaways
+**Q: Why is this table column-major, and what does that buy you?** — A: The hot
+access pattern chose the layout: columns are analyzed in bulk, so column-major makes
+each column `ROWS` consecutive ints — a real `std::span` (§7.6) — while rows pay a
+strided `operator[]` (§7.2). `mdspan`'s `layout_left` is the same choice spelled in
+the type (§7.3).
 
-- **One buffer, many views:** `mdspan` (2D, layout policy) → `span`
-  (contiguous column) → `generator` (row streaming) → `format`
-  (presentation). Same bytes, zero copies — the "views, not copies"
-  principle from project 02 applied to a 2D structure.
-- **`expected` scales to a whole API:** when *every* operation returns
-  `expected`, the error taxonomy (`out_of_range` / `not_found` /
-  `parse_error`) becomes part of the interface, and `void`-returning
-  fallible ops get a consistent shape too (`expected<void, E>`).
-- **Layout is a design decision with performance consequences:**
-  column-major made columns spans and rows strided; the "which access
-  pattern is hot?" question *chose* the layout. That is the
-  `mdspan` `layout_left`/`layout_right` interview question, answered by
-  a program.
-- **Lazy streaming composes with everything:** the `generator`'s rows
-  are strided views into the same buffer — no intermediate
-  `vector<row>` exists, and early exit means the rest of the rows are
-  never materialized.
-- **The concurrency path is the same SPSC + `jthread` from project 06** —
-  a capstone's job is to show the pieces *interacting*: parsed/queued
-  `op`s become `expected`-checked `set`s on a different thread, with the
-  memory model (release/acquire on the queue indices) doing the
-  synchronization.
+**Q: What does `return {};` mean in a function returning `std::expected<void, err>`?**
+— A: Success. For a `void` value type the default-constructed expected *is* the
+value state — there is no value to carry, so "constructed" means "succeeded". The
+non-void sibling `expected<int, err>` carries its value inside the expected, which
+is why `get` returns the read itself (§7.4).
+
+**Q: Why can't you write `view[r][c]` on this `mdspan`?** — A: Chained `operator[]`
+is C++26; on this toolchain you index with a single subscript —
+`view[std::array<std::size_t, 2>{r, c}]` — which is exactly what the header's
+`at(r, c)` helper packages up (§7.3).
+
+**Q: What makes the SPSC queue lock-free without a compare-and-swap?** — A: Strict
+ownership: the producer only writes `tail_`, the consumer only writes `head_`, so
+each index has exactly one writer. Acquire-load the other's index, release-store
+your own — the memory model *is* the synchronization (§7.9, as proven in ch06).
+
+**Q: Why does `rows()` return a `generator` instead of a `vector<row_view>`?** — A:
+Laziness: the coroutine suspends at each `co_yield`, so nothing is materialized and
+an early `break` costs nothing — the demo measures 3-of-10 body executions. A vector
+would force every valid row to exist up front (§7.7).
+
+**Q: Why `std::jthread` rather than `std::thread`?** — A: Its destructor requests
+stop and joins, so you cannot leak a running thread or hit `std::terminate` from a
+forgotten detach. Here the worker also exits by protocol: the `all_pushed` drain
+flag plus an explicit `join()` before verification (§7.9).
+
+---
+
+## Where the code lives
+
+| File | What it shows |
+|---|---|
+| `include/tinydb/tinydb.hpp` | The whole table: the column-major buffer and `row_view`, the `mdspan` aliases + `at()` indexing quirk, `expected`-based `set`/`get`/`parse_row`, the `column()` span, the `rows()` generator, `format_table`, and the SPSC `op_queue` with its power-of-two `static_assert`. |
+| `main.cpp` | `demo07` — scenarios S1–S6: expected access, parsing, ranges pipelines, generator laziness made measurable, the formatted table, and the 1000-op `jthread` bulk import; always-active `DEMO_CHECK`s (not `assert`) so failures survive Release builds. |
+| `tests/test07.cpp` | The CTest target — re-checks the same matrix at runtime (its concurrency scenario uses 500 ops); `ctest` goes red if anything breaks. |
+| `CMakeLists.txt` | The build: `/std:c++latest /W4 /permissive-` on MSVC (required by `mdspan`/`expected`/`generator`), `demo07` + `test07` targets. |

@@ -1,61 +1,267 @@
-# 05 — `std::expected` (C++23) + strong types
+# Chapter 05 — `std::expected` and strong types (`expected-strong-types`)
 
-Error-as-value done the C++23 way: **`std::expected<T, E>`** — the
-`optional` that *names why* it is empty — fed by **`std::from_chars`**
-(noexcept, allocation-free parsing), wrapped in **strong (newtype)
-quantities and IDs**, and chained with the **monadic combinators**
-(`map` / `and_then` / `or_else`) that the standard intentionally does not
-ship.
+> 🎯 **The one sentence:** failure is a *value you can name* — `std::expected<T, E>` is
+> the `optional` that tells you **why** it is empty, and a **strong type** (`Meters` is
+> not a `double`) turns a domain rule into a compile error. Read §5.1–§5.4 for the
+> error-as-value half, §5.5–§5.7 for the newtype half, §5.8–§5.9 to chain them into a
+> flat pipeline, §5.12 to test yourself.
 
-## Concepts illustrated
+**How to read this chapter:** each section is bite-sized — a plain-English explanation,
+a small snippet taken verbatim from the library, and a **Check:** question with the
+answer right after it. Don't scroll past a Check without answering it in your head.
 
-| # | Feature | Where |
-|---|---------|-------|
-| 1 | `std::expected<T, E>`: value-or-error, `has_value()/value()/error()`, the error type is *in the type* | `include/strong/strong.hpp` |
-| 2 | the valueless state is legal; `value()` on it throws `std::bad_expected_access` (catchable, named) | `main.cpp` S5–S6, `tests/test05.cpp` |
-| 3 | `std::from_chars` as the error producer: `(pointer, errc)` → three named `err` cases | `exs::parse_int` |
-| 4 | in-place value management: `emplace`, state switch via `= std::unexpected(...)`, the error extracted as a plain value (`error()` — C++23's `std::unexpect` does it in one step but is absent from this MSVC) | S5 |
-| 5 | strong types (newtypes): `Meters` is not a `double`, `UserId` is not an `int`; no implicit conversion *out* | `exs::strong<T, Id>` |
-| 6 | "no matching overload" is the type system saying no: `Meters + Seconds` fails to **compile** | header `static_assert`s |
-| 7 | `std::hash` user specializations → strong IDs as `unordered_map` keys | S3 |
-| 8 | **`map`** (f: T→U, error unchanged) | `exs::map` |
-| 9 | **`and_then`** (f: T→expected<U,E> — "flatMap", result not nested) | `exs::and_then` |
-| 10 | **`or_else`** (f: E→expected<T,E> — typed fallback) | `exs::or_else` |
-| 11 | one error enum across parse *and* business failures — the pipeline's error type travels with the value | `exs::err` + S4 |
+---
 
-## The deep cut: why the error type is in the type
+## 5.1 Exceptions vs. error-as-value
 
-`std::optional<int>` answers "was there a value?". `std::expected<int, err>`
-answers "was there a value, and *what specifically went wrong* if not?" —
-and it makes the answer **unignorable**: every function in the pipeline has
-an `expected` in its signature, so a caller that never checks
-`has_value()` still compiles and still gets the error when it happens.
-
-The second half of the lesson is the **newtype**: `UserId{7}` and
-`OrderId{7}` are unrelated types. `unordered_map<UserId, string>` will not
-accept an `OrderId` key; `Meters + Seconds` has no candidate overload. The
-domain rule is enforced by overload resolution failing — the strongest form
-of validation there is, because it happens at compile time.
-
-## The pipeline (S4)
+C++ gives you two ways to say "this failed": throw (the stack unwinds and the caller may
+never see it) or return an error code (easy to ignore). `std::expected<T, E>` picks the
+second road but makes it hard to ignore: the error is a *value*, and its type `E` is part
+of the function's signature — `expected<int, err>` and `expected<int, other_err>` are
+unrelated types, so a caller cannot quietly drop the failure channel. This chapter uses
+one enum for both parse failures and business failures: in a pipeline the error type
+travels with the value, and one type is simpler than converting at every hop.
 
 ```cpp
-auto run = [&](std::string_view raw) {
-    return and_then(                      // int -> expected<UserId, err>
-        map(parse_int<int>(raw),          // expected<int, err> -> expected<int, err>
-            [](int v) { return v * 10; }),
-        id_to_user);                      // business lookup
+enum class err {            // <- one error type for the whole pipeline
+    empty,        // input was empty
+    trailing,     // something after the number (also: no match at all)
+    out_of_range, // overflow/underflow (from_chars' result_out_of_range)
+    not_found,    // business lookup failed
 };
-// "3"  -> UserId{30}     (3*10, divisible by 3)
-// "4"  -> err::not_found (40 not div by 3)  — flat, no nested if (!e)
-// "1x" -> err::trailing  (parse error survives both hops)
-// ""   -> err::empty
 ```
 
-`or_else(run(raw), [](err){ return expected<UserId, err>{UserId{0}}; })`
-attaches a typed fallback without a second if-block.
+**Check:** when is an exception still the right tool? → *For truly exceptional states —
+things with no sensible recovery at the call site (allocation failure, a broken
+invariant). For **expected** failures like bad input or a missing key, return `expected`:
+the failure becomes part of the API instead of an unwound stack.*
 
-## Build & run (standalone)
+## 5.2 `std::expected<T, E>`: the optional that names WHY
+
+Three accessors define the type: `has_value()` (which state am I in?), `value()` (the
+`T`), and `error()` (the `E`). You build the error state with `std::unexpected(err)` and
+switch back with `emplace`. One surprise for interviews: a default-constructed
+`expected<std::string, err>` is **not** valueless — when `T` is not `void`, the default
+constructor puts you in the *value* state with `T` value-initialized. (C++23 also
+specifies a free `std::unexpect` for the one-step form; this MSVC build predates it, so
+the code uses `= std::unexpected(...)` instead.)
+
+```cpp
+    std::expected<std::string, err> box;              // <- default ctor: VALUE state
+    check(box.has_value() && box.value().empty(), "default expected is the value state");
+    box = std::unexpected(err::empty);                // <- switches to the error state
+    check(!box.has_value(), "std::unexpected switches to the valueless state");
+    box.emplace(std::string("hi"));
+    check(box.has_value() && box.value() == "hi", "emplace value");
+    box = std::unexpected(err::not_found);
+    check(!box.has_value(), "assignment switches to error state");
+```
+
+**Check:** what state is a default-constructed `expected<std::string, err>` in —
+valueless or holding a value? → *The **value** state: `has_value()` is true and `value()`
+is the empty string. Even `expected<void, E>` defaults to the value state (success),
+because there is no value to hold.*
+
+## 5.3 The trap: `value()` on a valueless expected
+
+`value()` is the happy-path accessor — and calling it on a valueless expected throws
+`std::bad_expected_access<E>`. Note the template argument: it is the **error** type, not
+the value type, because the exception carries the error out. It is a catchable, named
+exception — not a precondition crash — but it still means you skipped the `has_value()`
+check. The demo proves the throw and the exact type to catch:
+
+```cpp
+        std::expected<int, err> e4 = std::unexpected(err::not_found);
+        bool threw = false;
+        try {
+            (void)e4.value();                         // <- throws bad_expected_access<err>
+        } catch (const std::bad_expected_access<err>&) {
+            threw = true;
+        }
+```
+
+**Check:** why is it `bad_expected_access<err>` and not `bad_expected_access<int>`?
+→ *The template parameter is `E`, the error type — the exception carries the error value
+out of the throw site, so you catch `<err>`, not `<int>`.*
+
+## 5.4 `std::from_chars`: allocation-free parsing (and its quirks)
+
+`std::from_chars` is the textbook producer of an `expected`: `noexcept`, no allocation,
+no exceptions — it reports failure as a pair of *where it stopped* (`ptr`) and *why it
+stopped* (`ec`, a `std::errc`). Two failure modes map onto the enum, and a third check
+catches everything else. It is also **strict**: it does not skip leading whitespace, and
+it recognizes only the minus sign, never `'+'` — so `"+7"` and `" 12"` both land in the
+trailing-junk check, and an unsigned type simply matches nothing for `"-1"` (rejection,
+not wraparound).
+
+```cpp
+    const auto [ptr, ec] = std::from_chars(sv.data(), sv.data() + sv.size(), v, 10);
+    //      ^ structured binding: where it stopped + why
+    if (ec == std::errc::result_out_of_range) return std::unexpected(err::out_of_range);
+    if (ptr != sv.data() + sv.size())         return std::unexpected(err::trailing);
+    // NOTE (verified against cppreference + MSVC 14.44): from_chars is strict —
+    // it does NOT skip leading whitespace (" 12" yields ptr == first char), and
+    // it recognizes ONLY the minus sign, never '+' ("+7" matches nothing; even
+    // '-' is accepted only for signed types). Both land in the trailing check.
+    return v;
+}
+```
+
+**Check:** what error does `parse_int<int>("+7")` return, and why? →
+*`err::trailing`. `from_chars` recognizes only the minus sign — never `'+'` — so the
+`+` matches nothing and falls into the trailing-junk check. `tests/test05.cpp` proves
+this (and `" 12"`, and unsigned `"-1"`).*
+
+## 5.5 Strong types: a `Meters` that is not a `double`
+
+The newtype pattern: `strong<T, Id>` wraps a value in a distinct type keyed by an empty
+tag. The compiler enforces the domain rule by finding **no** matching operator —
+`Meters + Seconds` is a compile error, not a runtime bug. The wrapper never leaks: the
+constructor is `explicit` and there is no conversion operator back, so `value()` is the
+only, greppable boundary. The header even proves the absence at compile time with
+`static_assert(!std::convertible_to<Meters, double>)`.
+
+```cpp
+template<class T, class Id>
+class strong {
+    T v_;
+
+public:
+    using value_type = T;
+
+    constexpr explicit strong(T v) noexcept : v_(v) {}   // <- explicit: no implicit escape
+    // The only way out: explicit, named, greppable.
+    constexpr T value() const noexcept { return v_; }    // <- the only boundary out
+```
+
+## 5.6 Domains: tags make unrelated types
+
+Each domain is a distinct empty struct. `Meters` and `Seconds` wrap the same `double`
+but are unrelated types, so operations exist only *within* a domain: `+`/`-` for the same
+type, `*` with a plain scalar, and `/` of two same-domain operands — whose result is a
+plain `double`, because the unit cancels. Cross-domain operations simply have no candidate
+overload; the type system says no at compile time.
+
+```cpp
+// Concrete domains (tags are distinct types => distinct strong types):
+struct meter_tag;
+struct second_tag;
+struct user_id_tag;
+struct order_id_tag;
+
+using Meters  = strong<double, meter_tag>;   // <- unrelated to Seconds and UserId
+using Seconds = strong<double, second_tag>;
+using UserId  = strong<int, user_id_tag>;
+using OrderId = strong<int, order_id_tag>;
+```
+
+**Check:** what is the type of `Meters{10.0} / Meters{4.0}`, and why is that legal?
+→ *A plain `double` (`2.5`). Dividing two same-unit quantities cancels the unit — `/`
+is the only operator allowed to escape the domain, and the demo checks it equals `2.5`.*
+
+## 5.7 Strong IDs as map keys
+
+A strong type costs one `value()` call and buys compile-time domain rules — and it still
+works as an `unordered_map` key once you specialize `std::hash`. The specialization
+delegates to `std::hash<int>` through the explicit `value()` boundary. One MSVC rule:
+the specialization must live in `namespace std` — the namespace of the *primary*
+template — or the compiler rejects it.
+
+```cpp
+namespace std {                                   // <- must be std: it specializes std::hash
+template<>
+struct hash<exs::UserId> {
+    std::size_t operator()(const exs::UserId& u) const noexcept {
+        return std::hash<int>{}(u.value());       // <- through the explicit boundary
+    }
+};
+```
+
+**Check:** why must the `std::hash` specialization live in `namespace std`? → *Because
+it specializes the primary template `std::hash`, which lives in `std`. Nested inside
+another namespace it would become `exs::std::hash`, which MSVC rejects (C2888 — the
+header comments record this).*
+
+## 5.8 Monadic combinators: the layer the standard doesn't ship
+
+`std::expected` was deliberately kept minimal: **no** `map`, **no** `and_then`, **no**
+`or_else` members. Three small *free* functions cover the pipeline — each written against
+the public API only (`has_value`, `value()`, `error()`), so it would work identically on
+a hand-rolled expected:
+
+- `map(e, f)` — `f: T -> U`. Transforms the value; the error passes through **unchanged**.
+- `and_then(e, f)` — `f: T -> expected<U, E>`. The continuation may itself fail, and its
+  result is returned *flat* — no `expected<expected<...>>` nesting.
+- `or_else(e, f)` — `f: E -> expected<T, E>`. A typed fallback: recover from the error
+  with another expected of the same shape.
+
+```cpp
+template<class T, class E, class F>
+std::invoke_result_t<F, T> and_then(std::expected<T, E> e, F f) {
+    using R = std::invoke_result_t<F, T>;
+    static_assert(std::is_same_v<R, std::expected<typename R::value_type, typename R::error_type>>,
+                  "and_then requires the continuation to return an expected");
+    if (!e.has_value()) return std::unexpected(e.error());   // <- error short-circuits
+    return std::invoke(std::move(f), std::move(e).value());
+}
+```
+
+**Check:** how does `and_then` differ from `map`? → *`map`'s `f` returns a plain `U`;
+`and_then`'s `f` returns an `expected` — and `and_then` returns it directly instead of
+nesting it. That flatness is the whole point: pipelines stay flat instead of becoming
+`if (!e)` pyramids.*
+
+## 5.9 The pipeline: parse → scale → lookup, flat
+
+One concrete chain through the chapter's pieces: parse an int, scale it ×10, look up a
+user (the demo's business rule: only ids divisible by 3 exist). Errors short-circuit
+automatically — `map` carries the parse error through, and `and_then` skips the
+continuation entirely. `or_else` can then attach a default without a second if-block:
+`run("3")` yields `UserId{30}`, `run("4")` yields `err::not_found`, `run("1x")` yields
+`err::trailing`, `run("")` yields `err::empty`.
+
+```cpp
+        auto run = [&](std::string_view raw) {
+            return and_then(                              // <- flat chain, no nesting
+                map(parse_int<int>(raw), [](int v) { return v * 10; }),
+                id_to_user);
+        };
+```
+
+**Check:** what does `run("1x")` produce, and why does `id_to_user` never run? →
+*`err::trailing`. `map` passes the parse error through unchanged; `and_then` sees
+`has_value() == false` and returns the error without invoking `f`. The demo checks
+exactly this ("parse error survives the map").*
+
+## 5.10 `expected` vs `optional` vs `variant`
+
+Three "maybe" types, three different questions. `std::optional<T>` — "maybe a `T`, and
+if not, no reason given" (absence *is* the answer). `std::expected<T, E>` — "a `T`, or a
+**named** failure" (the caller must know why). `std::variant<A, B>` — "one of several
+*valid* outcomes" (an int or a double — both are successes). Rule of thumb: absence that
+is itself the answer → `optional`; failure the caller must explain → `expected`; several
+success shapes → `variant`.
+
+```cpp
+        std::expected<double, err> d{std::in_place, 2.5};  // <- unambiguous value state
+        DEMO_CHECK(*d == 2.5);                       // operator*
+        DEMO_CHECK(d.value() == 2.5);
+        std::cout << "S6: operator*: *d == " << *d << " (optional has no error to name)\n";
+
+        // expected<void, E>: there is no value to hold, so the default
+        // constructor IS the value state ("success") — `return {};` works.
+        std::expected<void, err> done;
+        DEMO_CHECK(done.has_value());
+        done = std::unexpected(err::not_found);
+        DEMO_CHECK(!done.has_value());
+```
+
+**Check:** when would you reach for `optional` instead of `expected`? → *When absence
+itself is the answer — `find` returning "not there" is complete information. The moment
+the caller must distinguish *why* it failed (parse vs overflow vs not found), that is
+`expected` territory.*
+
+## 5.11 Run it yourself
 
 ```powershell
 cmake -B build -G "Visual Studio 17 2022" -A x64
@@ -64,53 +270,51 @@ ctest --test-dir build -C Release --output-on-failure
 .\build\Release\demo05.exe
 ```
 
-One-line no-CMake build:
+The demo prints six sections (S1–S6): unit arithmetic (`3m + 4m = 7m`, `10m / 4m = 2.5`),
+per-input parse results, a `UserId`-keyed map, the flat pipeline's results, the
+value/error state transitions, and a caught `bad_expected_access` — ending with
+`demo05: all in-demo checks passed`. `ctest` runs `test05`, which re-checks everything
+at runtime and prints `test05: OK (all checks passed)`. Both use `DEMO_CHECK`/`check`
+rather than `assert`, so failures survive Release builds.
 
-```powershell
-cmd /c "call ""C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"" >NUL && cl /nologo /std:c++latest /EHsc /W4 main.cpp /I include /Fe:demo05.exe && demo05.exe"
-```
+## 5.12 ❓ Interview
 
-## Demo transcript (what the checks assert)
+**Q: `expected` vs `optional` — one sentence each?** — `optional<T>` says "maybe a
+value." `expected<T, E>` says "a value, or a *named* reason it isn't" — and because `E`
+is in the signature, the caller cannot silently drop the failure channel. (§5.2)
 
-- **S1 — units:** `3m + 4m = 7m`, `2m * 3.5 = 7m`, `10m / 4m = 2.5`
-  (unit cancels → plain `double`); `Meters + Seconds` is a compile error.
-- **S2 — parsing:** `"123"→123`, `""→empty`, `"12x"→trailing`,
-  `"99999999999999999999"→out_of_range`, `"-42"→-42`, `" 12"→trailing`
-  (from_chars does not skip leading whitespace), `"-1"` into `unsigned`
-  → `trailing` (rejected, **not wrapped**).
-- **S3 — map keys:** `unordered_map<UserId, string>` dedups by `UserId`;
-  `std::hash<UserId>` specialization; `OrderId` keys a different map.
-- **S4 — pipeline:** `run("3")→UserId{30}`; `run("4")→not_found`;
-  `run("1x")→trailing`; `run("")→empty`; `or_else` defaults all failures
-  to `UserId{0}`.
-- **S5 — error as value:** default `expected` is valueless; `emplace`
-  the value, then switch to the error state with
-  `= std::unexpected(err)`; the error is a plain value you can extract
-  with `error()` (C++23's `std::unexpect` would be the one-step form,
-  but this MSVC predates it).
-- **S6 — expected vs optional:** `*d`/`value()` accessors; valueless
-  `value()` throws `std::bad_expected_access<int>` (caught and verified).
+**Q: What happens when you call `value()` on a valueless `expected`?** — It throws
+`std::bad_expected_access<E>` — catchable and named, templated on the *error* type
+because it carries the error out. Unlike a precondition crash it is recoverable, but it
+still signals a skipped `has_value()` check. (§5.3)
 
-## Key interview takeaways
+**Q: Why not just throw for expected failures like parse errors?** — Exceptions unwind
+silently and their type is not in the signature; `expected` makes failure a value the
+caller must handle, and the error categories become API surface. Reserve exceptions for
+truly exceptional states. (§5.1)
 
-- **`expected` vs `optional` vs exceptions in one sentence each:**
-  `optional` = "maybe a value"; `expected` = "a value, or a *named* reason
-  it isn't"; exceptions = "failure is so exceptional it should unwind the
-  stack". Flow-control errors (parse failed, key absent) are `expected`;
-  truly exceptional states are exceptions.
-- **`from_chars` is the idiomatic parser:** `noexcept`, no allocation,
-  returns where it stopped + why it stopped; unsigned overflow *rejects*
-  (the `errc`) instead of wrapping, and a `-` on an unsigned type simply
-  matches nothing.
-- **Strong types cost one `value()` call** and buy compile-time domain
-  rules. The interview follow-up — "why not just implicit conversion
-  operators?" — answer: every implicit conversion is a place the domain
-  rule silently leaks (the `double` you got back was never checked again).
-- **Monadic combinators are just three small free functions** because
-  `std::expected` has no `and_then` member: know the shapes (`T→U`,
-  `T→expected<U,E>`, `E→expected<T,E>`) and you can derive them for any
-  alternative type (this is also how the `expected` proposal discussed
-  them before landing minimal).
-- **The error type is API surface.** Once `expected<T, err>` is returned,
-  every consumer sees the failure categories in the signature — that is
-  the "errors in the type system" pitch.
+**Q: What is a strong type, and why is implicit conversion a lie?** — A newtype
+(`strong<T, Id>`) wraps a value in a distinct type so the compiler rejects cross-domain
+operations by finding *no* overload. An implicit conversion operator would silently widen
+back to the raw type at every call site — leaking the exact rule the type exists to
+enforce — so `value()` is the explicit, greppable boundary. (§5.5–§5.6)
+
+**Q: What does `std::from_chars` return, and why prefer it over `std::stoi`?** — A pair
+`(ptr, ec)`: where parsing stopped and a `std::errc` for why. It is `noexcept`,
+allocation-free, exception-free — and strict: no whitespace skipping, no `'+'` sign.
+`stoi` throws and allocates. (§5.4)
+
+**Q: Does `std::expected` ship `map`/`and_then`?** — No — the standard kept it minimal.
+You write the combinators as free functions; three shapes to memorize: `T -> U` (`map`),
+`T -> expected<U, E>` (`and_then`, flat), and `E -> expected<T, E>` (`or_else`). (§5.8)
+
+---
+
+## Where the code lives
+
+| File | What it shows |
+|---|---|
+| `include/strong/strong.hpp` | Everything: the `strong<T, Id>` newtype with its `static_assert` proofs, the `err` enum, `parse_int` built on `std::from_chars`, the `map`/`and_then`/`or_else` free functions, and the `std::hash` specializations. |
+| `main.cpp` | `demo05` — six demo sections (S1–S6): unit arithmetic, parsing, `UserId` map keys, the flat pipeline, error-as-value state transitions, and a caught `bad_expected_access`. `DEMO_CHECK` (not `assert`) so failures survive Release. |
+| `tests/test05.cpp` | The CTest target — re-checks the strong-type operators, the `from_chars` quirks (`+`, leading whitespace, unsigned `-1`), pipeline behavior, and state transitions at runtime; `ctest` goes red if anything breaks. |
+| `CMakeLists.txt` | Builds both executables with `/std:c++latest` (where MSVC ships `<expected>`), `/W4`, `/EHsc`. |

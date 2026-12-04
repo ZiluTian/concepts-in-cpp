@@ -1,115 +1,361 @@
-# 04 — `consteval` DSL: a compiler that runs at compile time
+# Chapter 04 — `consteval` DSL: a compiler that runs at compile time (`consteval-dsl`)
 
-A compile-time domain-specific language built on **`consteval`** (C++20
-*immediate functions*). Everything "computed" in this project is computed by
-the compiler: the object file contains answers, not code to find them. The
-pieces:
+> 🎯 **The one sentence:** with `consteval` *immediate functions* (C++20), the compiler
+> itself becomes the runtime — this chapter builds a small DSL whose strings, expression
+> trees, parse results, colors, and square roots are all computed *during compilation*
+> and baked into the object file; read §4.1–§4.6 for the vocabulary, §4.7–§4.11 to watch
+> a real DSL hold together, §4.12 for the proofs, and §4.14 to test yourself.
 
-- a minimal **`cstring<N>`** (the standard has no compile-time string —
-  P2278-style),
-- a **type-level expression AST** (`2 + 3 * 4` is a *type*),
-- a **`consteval` recursive-descent parser** for integer arithmetic,
-- a **`consteval` FSM** that validates `#RRGGBB` with a failing-position
-  report,
-- **`consteval` policy dispatch** (integer sqrt, two algorithms chosen at
-  compile time).
+**How to read this chapter:** each section is bite-sized — a plain-English explanation,
+a small snippet taken verbatim from the library, and a **Check:** question with the
+answer right after it. Don't scroll past a Check without answering it in your head.
 
-## Concepts illustrated
+---
 
-| # | Feature | Where |
-|---|---------|-------|
-| 1 | `consteval` vs `constexpr` (immediate functions; non-constant use is a hard error) | `ct::parse`, `ct::parse_rgb`, `ct::isqrt` |
-| 2 | compile-time string: `cstring<N>` (consteval converting ctor) + `str_span` view | `include/cdsl/constdsl.hpp` |
-| 3 | **the type system as storage**: `lit<2>() + lit<3>() * lit<4>()` has type `add<num<2>, mul<num<3>, num<4>>>` | `main.cpp` S2 + header |
-| 4 | a type-level interpreter: `eval<T>()` walks the AST type; `depth<T>` measures it | header + S2 |
-| 5 | concepts-gated operator overloads (a runtime `int` cannot enter the DSL) | `concept ast` |
-| 6 | **one implementation, two worlds**: `constexpr parse_span()` runs at compile time AND on runtime `std::string_view` | S3, S6 |
-| 7 | error handling that works inside constant evaluation: hand-rolled `result<T>` (preview of C++23 `std::expected`) | parser, `parse_rgb` |
-| 8 | `consteval` + `if constexpr` policy dispatch (zero runtime dispatch cost) | `ct::isqrt<policy>` |
-| 9 | values-in-types: why leaves are `lit<V>()` (template argument) — a type may only depend on template parameters, never on function arguments | header comment |
-| 10 | `static_assert` as the test harness: ~30 compile-time proofs in the header | header bottom |
+## 4.1 What "compile time" means here: the compiler runs your code
 
-## The deep cut: "the expression is its type"
+"Compile time" isn't a mystical phase — it's just the fact that the compiler is a
+program, and that program can execute *your* functions while it works. When a call
+appears in a constant context, the compiler evaluates it with its built-in interpreter
+and stores the answer in the object file as a constant. Nothing of this "program"
+reaches the CPU: the build itself is the runtime.
 
 ```cpp
-constexpr auto e = lit<2>() + lit<3>() * lit<4>();
-//   e has the type  add<num<2>, mul<num<3>, num<4>>>
-//   the value 14 is encoded in the TYPE arguments, not in any object
-
-static_assert(ct::eval<decltype(e)>() == 14);
-static_assert(ct::depth<decltype(e)>::value == 3);   // the tree's shape, at compile time
+constexpr std::array<int, 5> baked = {   // <- the COMPILER ran these five parses
+    parse("1+2*3").value,     // 1 + (2*3)   == 7
+    parse("(1+2)*3").value,   // 9
+    parse("10-3-2").value,    // (10-3)-2    == 5
+    parse("-1-2").value,      // -1 then -2  == -3
+    parse("8/2/2").value,     // (8/2)/2     == 2
+};
 ```
 
-- `lit<V>()` puts a value into a type (the value **must** be a template
-  argument — a type can never depend on a runtime argument).
-- The operators are *constrained* (`requires ast<A> && ast<B>`), so `2 + 3`
-  on plain `int` still uses the built-in operator: the DSL cannot silently
-  mix in a runtime value.
-- `eval<T>()` is the interpreter: a recursive walk over the type tree
-  (`if constexpr` on the node's `tag`). It is `constexpr`, not `consteval`:
-  in a constant context the compiler folds the whole walk into a constant;
-  at runtime it is just branches on constants. Same code, both worlds.
+**Check:** what actually ends up in `demo04.exe` for these five values? → *The integers
+7, 9, 5, -3, 2. The parser never runs on the CPU — the compiler ran it five times during
+the build and stored the answers.*
 
-## The deep cut #2: a parser in constant evaluation
+## 4.2 `constexpr` vs `consteval` vs `constinit`: three different guarantees
 
-`ct::parse("2 + 3 * 4")` runs a full recursive-descent parser
-(`expr → term → factor`, left-associative, unary minus, parens, div-by-zero
-rejected) **during compilation**. The interesting constraints:
+Three keywords, three jobs. `constexpr` is a *permission*: "this may be used in a
+constant expression — and may also be called at runtime." `consteval` (*immediate
+function*, C++20) is an *obligation*: "this call MUST be a constant expression" — using
+it on a runtime value is a hard error. `constinit` is the odd one out: it constrains no
+function at all; it guarantees a *variable* is initialized at compile time (and stays
+mutable afterwards). A DSL wants the obligation: `parse("...")` should only ever see
+literals.
 
-- a `consteval` error path **cannot throw** to a potentially-constant
-  caller — so the API returns `result<T> { ok, value }` (the shape of
-  C++23 `std::expected`, which project 05 uses for real).
-- the *implementation* is `constexpr` over a `(const char*, size)` span, so
-  the exact same parser handles runtime `std::string_view` input — the demo
-  proves the two worlds agree on 100,000 runtime parses.
+```cpp
+static constexpr rgb_res good = parse_rgb("#FF8040");  // <- consteval call, frozen into constant storage
+static constexpr rgb_res low  = parse_rgb("#010203");
+```
 
-## Build & run (standalone)
+**Check:** what happens if you call a `consteval` function with a value only known at
+runtime? → *Compile error — that's the point. `constexpr` says "may", `consteval` says
+"must": the compiler refuses to emit a runtime call, so a DSL entry point can't be
+accidentally used on runtime data.*
+
+## 4.3 `cstring<N>`: strings that only exist at compile time
+
+The standard library still doesn't ship a compile-time string (the P2278-style gap), so
+this chapter builds a minimal one. `cstring<N>` stores its bytes in the type — `N` is a
+template parameter, so the length is part of the type — and the only way to build one is
+from a string literal via a **consteval converting constructor**: it cannot be built at
+runtime, which is the whole point. Its sibling `str_span` is a `(const char*, size)`
+view — the runtime side of the same data, which the parser is written against.
+
+```cpp
+static_assert(N >= 1, "cstring needs at least the null terminator");
+
+// consteval: this constructor is usable ONLY in constant expressions.
+consteval cstring(const char (&s)[N]) {
+    for (std::size_t i = 0; i < N; ++i) d[i] = s[i];
+}
+
+constexpr const char* data() const { return d; }
+constexpr std::size_t size() const { return N - 1; }   // <- N counts the null terminator
+```
+
+**Check:** why must `N` be a template parameter instead of a member variable? → *A type
+may depend only on template parameters. If the length were a runtime member, the compiler
+couldn't read the string's size from the type — and the "string as compile-time data"
+trick would collapse.*
+
+## 4.4 The type-level AST: the expression *is* its type
+
+Here's the trick that makes this chapter unusual: the value of an expression lives in its
+*type*. `lit<2>() + lit<3>() * lit<4>()` doesn't compute 14 — it *builds a type*,
+`add<num<2>, mul<num<3>, num<4>>>`, an expression tree stored in the type system. The
+leaves are `lit<V>()` because a type may depend only on template parameters, never on
+function arguments — so the value must enter through `<>`. The expression is now data the
+compiler can inspect: fold it, measure it, or reject it.
+
+```cpp
+// Leaf: the value goes into the type via the template argument.
+template<int V>
+constexpr num<V> lit() noexcept { return {}; }   // <- lit<2>() has type num<2>
+
+constexpr auto e14 = lit<2>() + lit<3>() * lit<4>();   // 2 + (3*4) == 14
+```
+
+**Check:** why is the leaf `lit<2>()` and not `lit(2)`? → *A type may depend only on
+template parameters, never on function arguments. The value 2 must enter via `lit<2>` —
+that's the price of "the expression is its type": the DSL is spelled with `<>`.*
+
+## 4.5 Concepts keep the DSL closed: gated operators
+
+Chapter 01's concepts return as gatekeepers. The DSL overloads `+ - *` and unary `-` to
+*build types* instead of computing — but plain `2 + 3` must still use the built-in
+operator. The fix is a concept: `ast` accepts anything with `::v` (a leaf) or `::tag` (an
+operator node), and the operators are constrained with `requires ast<A> && ast<B>`. A
+plain `int` satisfies neither, so a runtime value can't sneak into the tree.
+
+```cpp
+template<class T>
+concept ast = requires { T::v; } || requires { T::tag; };
+
+template<class A, class B>
+    requires ast<A> && ast<B>
+constexpr add<A, B> operator+(A, B) { return {}; }   // <- returns a TYPE, computes nothing
+```
+
+**Check:** what happens to `lit<2>() + 3`? → *Compile error. `int` has neither `::v` nor
+`::tag`, so `ast<int>` is false, the DSL's `operator+` is not viable, and the built-in one
+can't take a class-type left operand. The concept turns "no runtime values in the DSL"
+into a type-system rule.*
+
+## 4.6 `eval`: a type-level interpreter — and constexpr recursion
+
+`eval<E>()` is a tiny compiler for the AST: it walks the tree by recursing into
+`E::left` / `E::right`, dispatching on the node's `tag` with `if constexpr`. Note it is
+`constexpr`, *not* `consteval` — so the same interpreter works in both worlds: folded away
+in constant contexts, just branches on constants at runtime. C++20's relaxed constexpr
+rules are what allow this kind of recursion (older standards restricted constexpr bodies
+severely); the real limits are the compiler's own — recursion depth and total
+constant-evaluation work (MSVC exposes them as `/constexpr:depth` and `/constexpr:steps`)
+— so an over-deep tree becomes a compile error, not a hang. The same type system can even
+*measure* the tree: `depth<E>` (leaf = 1, node = 1 + max child) is proven by
+`static_assert(depth<add<num<2>, mul<num<3>, num<4>>>>::value == 3);`.
+
+```cpp
+template<class E>
+constexpr int eval() {
+    if constexpr (requires { { E::v } -> std::convertible_to<int>; }) {
+        return E::v;                                   // num leaf
+    } else {
+        constexpr int t = E::tag;                      // operator node
+        if constexpr (t == 1) return eval<typename E::left>() + eval<typename E::right>();   // <- recursion over the tree
+        if constexpr (t == 2) return eval<typename E::left>() - eval<typename E::right>();
+        if constexpr (t == 3) return eval<typename E::left>() * eval<typename E::right>();
+        return -eval<typename E::left>();              // t == 4 (neg)
+    }
+}
+```
+
+**Check:** why is `eval` `constexpr` rather than `consteval`, when everything else in the
+DSL is immediate? → *An interpreter should be usable in both worlds: the header folds it
+at compile time (`static_assert(eval<...>() == 14)`), and `main.cpp` also calls it at
+runtime (`int v14 = eval<decltype(a14)>()`). A `consteval` eval would forbid the runtime
+half.*
+
+## 4.7 Recursive descent: one parser, three levels
+
+`parse` is a classic recursive-descent parser for integer arithmetic, written once and run
+at compile time. The grammar has three levels — `expr` handles `+ -`, `term` handles
+`* /`, `factor` handles numbers, unary minus, and parentheses — and each level loops over
+only its own operators. Precedence falls out of the call structure (the deeper level binds
+tighter), and left-associativity comes from the loop folding left.
+
+```cpp
+//   expr   := term ( ('+'|'-') term )*       left-associative
+//   term   := factor ( ('*'|'/') factor )*   left-associative
+//   factor := '-' factor | '(' expr ')' | digits
+
+    if (c0 == '-') {                       // unary minus: factor := '-' factor
+        ++c.pos;
+        auto r = parse_factor(c);          // <- recursion: '(' re-enters parse_expr the same way
+        return r.ok ? result<int>(-r.value) : r;
+    }
+```
+
+**Check:** why does `2+3*4` give 14 and not 20? → *`parse_expr` delegates each operand to
+`parse_term`, which only returns when it sees something other than `*` or `/`.
+Multiplication is consumed at the deeper level, so it binds tighter. Precedence is the call
+structure — no precedence table, no shunting-yard.*
+
+## 4.8 Errors without exceptions: `result<T>`
+
+Constant evaluation has no exceptions to throw and no runtime caller to catch them — an
+exception escaping a constant expression is a hard error. So the parser reports failures
+by return value: `result<T>` is a hand-rolled `{ok, value}` pair, the compile-time
+ancestor of C++23's `std::expected` (project 05 uses the real thing). The result type is
+the only portable error channel constant evaluation supports.
+
+```cpp
+template<class T>
+struct result {
+    bool ok = false;
+    T value{};
+
+    // Explicit defaulted default ctor: `error()` returns `{}`, and relying
+    // on the implicit default ctor is exactly what MSVC rejects here
+    // (C2512 "no appropriate default constructor available").
+    constexpr result() = default;
+    constexpr explicit result(T v) : ok(true), value(std::move(v)) {}
+    static constexpr result error() { return {}; }   // <- failure is a VALUE, not an exception
+```
+
+**Check:** why can't the parser just `throw` on bad input? → *A `consteval` call may be
+nested inside another constant expression; an exception escaping there is a hard error,
+and there is no runtime frame to catch it. Returning `{ok=false}` is the shape C++23 later
+standardized as `std::expected`.*
+
+## 4.9 One implementation, two worlds
+
+The parser core is `constexpr` over a `str_span`, so one implementation runs in both
+worlds. `parse_span` is the runtime-capable entry (it happily parses `std::string_view`
+data); `parse` is a thin `consteval` wrapper for literals — its `const char (&)[N]`
+parameter binds only string literals, so "compile-time only" is enforced by the signature,
+not by convention. The demo proves the two agree: 100,000 runtime parses of
+`"2 + 3 * 4"` all match the compile-time constant 14.
+
+```cpp
+// The "runtime-capable" entry point (constexpr: both worlds).
+constexpr result<int> parse_span(str_span s) {
+    return detail::parse_span_impl(s);
+}
+
+// The consteval entry point for LITERALS. This call is only legal inside a
+// constant expression — which is the discipline we want from a DSL.
+template<std::size_t N>
+consteval result<int> parse(const char (&s)[N]) {
+    return parse_span(str_span{s, N - 1});   // <- N-1 strips the null terminator
+}
+```
+
+**Check:** why does `parse` take `const char (&)[N]` instead of `std::string_view`? → *An
+array reference binds only string literals and carries the length in the type; a
+`string_view` could be built from runtime data, which would let the call escape constant
+evaluation. The signature IS the enforcement.*
+
+## 4.10 `parse_rgb`: a finite state machine at compile time
+
+A small consteval FSM validates and decodes `"#RRGGBB"`: position 0 must be `#`,
+characters 1–2 are red, 3–4 green, 5–6 blue. On failure it reports `bad_pos` — the index
+of the first unacceptable character — *at compile time*, so the diagnostic is a constant.
+A tiny FSM is the canonical embedded-C++ interview topic; making it `consteval` means the
+machine runs while you build.
+
+```cpp
+    for (std::size_t i = 1; i < 7; ++i) {   // <- the whole FSM runs at compile time
+        int h = detail::hex_val(s[i]);
+        if (h < 0) return rgb_res{false, {}, static_cast<int>(i)};
+        // characters 1,2 -> R ; 3,4 -> G ; 5,6 -> B : component = (i-1)/2
+        v[(i - 1) / 2] = (v[(i - 1) / 2] << 4) | static_cast<std::uint32_t>(h);
+    }
+```
+
+**Check:** what does `bad_pos == 5` mean for `"#ff80"`? → *The input is too short — the
+first missing character would sit at index 5, where the string ends. The FSM pinpoints the
+failing position at compile time; the header proves six failure cases with `static_assert`.*
+
+## 4.11 `isqrt<P>`: policy dispatch with zero runtime cost
+
+Two correct integer square-root algorithms — Newton's method (O(log log x)) and a binary
+scan (O(log x)) — with one chosen by a *template argument*. The policy is not a runtime
+variable: `isqrt` is `consteval`, so passing a policy by value at runtime is a compile
+error. Combined with `if constexpr` this is a strategy pattern with no branch, no vtable,
+no policy object: the choice is a type-level decision, and the losing algorithm isn't even
+instantiated.
+
+```cpp
+template<policy P>   // <- the algorithm is a TEMPLATE ARGUMENT: no runtime choice exists
+consteval std::uint32_t isqrt(std::uint32_t x) {
+    if constexpr (P == policy::newton) {
+        if (x == 0) return 0;
+        std::uint32_t r = x;
+        for (;;) {
+            std::uint32_t nr = (r + x / r) / 2;   // Newton step for sqrt
+            if (nr >= r) break;                  // converged (monotone decrease)
+            r = nr;
+        }
+```
+
+**Check:** why can't you write `isqrt(x, policy::scan)`? → *`isqrt` is consteval — every
+call must be a constant expression, so a runtime policy value couldn't exist. The choice
+happens at instantiation, and `static_assert`s prove both policies agree, including the
+u32 edge: 46340² fits in `uint32_t`, 46341² does not.*
+
+## 4.12 `static_assert`: the test harness that never runs
+
+The header ends with roughly fifty compile-time proofs — every claim in this chapter is
+*proven* by the build itself. If any were false, the code would not compile: the parser
+accepts `2+3*4 == 14` and rejects `"2 +"`, `"1/0"`, `"(2+3"`; the FSM pinpoints bad hex
+positions; both sqrt policies agree on the u32 edge. This is the DSL's test harness — it
+runs on every build, for every user of the header, at zero runtime cost.
+
+```cpp
+static_assert(parse("2 + 3 * 4").ok && parse("2 + 3 * 4").value == 14);
+static_assert(parse("(2+3)*4").ok && parse("(2+3)*4").value == 20);
+static_assert(parse("1 - 2 - 3").ok && parse("1 - 2 - 3").value == -4);
+static_assert(parse("-7").ok && parse("-7").value == -7);
+static_assert(parse("  42 ").ok && parse("  42 ").value == 42);
+static_assert(parse("8/2/2").ok && parse("8/2/2").value == 2);   // <- six accepts; seven more assert REJECTION
+```
+
+**Check:** why is this better than a runtime unit test? → *It runs on every build, for
+every user of the header, at zero runtime cost — and a failure is a compile error at the
+definition, not a mystery at 3 a.m.*
+
+## 4.13 Run it yourself
 
 ```powershell
 cmake -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
-ctest --test-dir build -C Release --output-on-failure
-.\build\Release\demo04.exe
+ctest --test-dir build -C Release --output-on-failure   # the CTest target
+.\build\Release\demo04.exe                              # the demo
 ```
 
-One-line no-CMake build:
+The demo prints six sections (S1–S6: cstring facts, AST values 14/−20/5, parser
+compile-time == runtime, rgb decoding, isqrt agreement, 100,000 runtime parses) and ends
+with `demo04: all in-demo checks passed`; `ctest` runs `test04`, which prints
+`test04: OK (all checks passed)` — any failed check exits non-zero.
 
-```powershell
-cmd /c "call ""C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvars64.bat"" >NUL && cl /nologo /std:c++latest /EHsc /W4 main.cpp /I include /Fe:demo04.exe && demo04.exe"
-```
+## 4.14 ❓ Interview
 
-## Demo transcript (what the checks assert)
+**Q: `constexpr` vs `consteval` vs `constinit`, one sentence each?** — `constexpr`:
+permission — *may* be used in constant expressions, and may also run at runtime.
+`consteval` (immediate function): obligation — the call *must* be a constant expression;
+runtime use is a hard error. `constinit`: a guarantee about a *variable* — it must be
+initialized at compile time, but stays mutable (§4.2).
 
-- **S1 — `cstring`:** `"concepts"`: size 8, `starts_with("con")`, `substr(3,4)` == `"cept"`.
-- **S2 — AST:** `2+3*4 == 14` (top tag = add, depth 3), `-(2+3)*4 == -20`,
-  `10-3-2 == 5` (left-associativity), `ast<int>` is false.
-- **S3 — parser:** compile-time values `{7, 9, 5, -3, 2}` == runtime values;
-  `1/0`, `2 +`, `(2+3` rejected.
-- **S4 — rgb FSM:** `#FF8040 → (255,128,64)`; failing positions: `#GG0000→1`,
-  `##ff8040→1`, `#ff80→5`, `#ff80401→7`, `x000000→0`.
-- **S5 — isqrt:** newton and scan agree on `0/1/2/15/9999/10000`, and the
-  u32 edge `2147395600 → 46340` (largest `n` with `n²` fitting in `uint32_t`).
-- **S6 — scale:** 100,000 runtime parses, zero mismatches vs the compile-time 14.
+**Q: Why does this DSL store values in template arguments (`lit<2>()`) instead of function
+arguments?** — A type may depend only on template parameters. The price: the DSL is spelled
+with `<>`; the payoff: the expression *is* its type — foldable, measurable (`depth`), and
+rejectable via concepts (§4.4–§4.6).
 
-## Key interview takeaways
+**Q: How do you report errors inside a constant expression?** — No exceptions: an
+escaping exception is a hard error and there is no runtime caller to catch it. Return a
+value — `result<T>` here, `std::expected` (C++23) in the real world (§4.8).
 
-- **`consteval` is a contract, `constexpr` is a permission.** `constexpr`
-  says "you *may* use me at compile time"; `consteval` says "you *must*".
-  A DSL wants the must: using `ct::parse` on a runtime variable is a
-  compile error, not a performance surprise.
-- **Constant evaluation has no exceptions and no `std::string`.** Error
-  reporting is by return value (`result<T>`); text is by owned bytes
-  (`cstring`) or a borrowed span. This is why `std::expected` (C++23) is the
-  natural runtime cousin of everything in this project.
-- **Values live in template arguments.** `lit<2>()` (not `lit(2)`) because
-  a type can only depend on *template parameters*. The price: the DSL is
-  spelled with `<>`; the payoff: the expression *is* its type, and the
-  compiler can reason about it (fold it, measure its `depth`, reject
-  illegal mixes via concepts).
-- **One `constexpr` core, many entry points.** The parser is `constexpr`;
-  `parse` is a thin `consteval` wrapper for literals. You get compile-time
-  proofs *and* runtime behavior from a single implementation — and the
-  "zero cost of the abstraction" claim becomes demonstrable (S6).
-- **`if constexpr` + a policy template = compile-time strategy pattern.**
-  Two correct integer-sqrt algorithms, one instantiated, no branch, no
-  vtable, no policy object: the choice is a type-level decision.
+**Q: Why is the parser core `constexpr` while only the entry point is `consteval`?** — One
+implementation, two worlds: `parse_span` also serves runtime `std::string_view` data, and
+the demo proves compile-time and runtime results agree on 100,000 parses (§4.9). The
+`consteval` wrapper keeps literal use disciplined.
+
+**Q: What is "policy dispatch" in `isqrt<P>`, and what does it save?** — The algorithm is
+a template argument chosen by `if constexpr` at compile time: a strategy pattern with no
+branch, no vtable, no policy object — the losing algorithm is never instantiated (§4.11).
+
+**Q: Which MSVC gotcha did this chapter hit?** — `result::error()` returns `{}`, and MSVC
+rejects relying on the implicit default constructor there (C2512); an explicit
+`constexpr result() = default;` fixes it (§4.8).
+
+---
+
+## Where the code lives
+
+| File | What it shows |
+|---|---|
+| `include/cdsl/constdsl.hpp` | Everything, in order: `str_span`, `cstring<N>` (the consteval string), `result<T>`, the type-level AST (`lit`, gated operators, `eval`, `depth`), the recursive-descent parser, the `#RRGGBB` FSM, `isqrt<P>` policy dispatch — and ~50 `static_assert` proofs at the bottom. |
+| `main.cpp` | `demo04` — S1–S6: cstring facts, AST values, parser compile-time vs runtime, rgb decoding, isqrt agreement, 100k runtime parses; `DEMO_CHECK`s (not `assert`) so failures survive Release builds. |
+| `tests/test04.cpp` | The CTest target — re-checks the same facts through runtime-visible constants and `parse_span`, so `ctest` goes red if anything breaks. |
