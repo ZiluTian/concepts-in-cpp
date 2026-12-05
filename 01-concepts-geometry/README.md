@@ -449,6 +449,181 @@ int main() {
 the difference a concept makes over a `virtual` base: no inheritance, no vtable, same
 openness — and the contract is checkable.*
 
+### 1.9.1 Structural concepts: a match is not a proof of behavior
+
+The renderer accepts `Triangle` because `vertices()` has the required type.
+An open path could expose exactly the same operation without representing a
+closed shape. This is the trade-off discussed in Jonathan Müller's
+[C++20 concepts are structural: What, why, and how to change it?](https://www.foonathan.net/2021/07/concepts-structural-nominal/).
+
+1. A **structural** requirement checks the operations a type exposes. Neither
+   `Triangle` nor `OpenPath` needs to register with `geo::renderable`.
+2. A type with an equivalent operation named `points()` fails this particular
+   requirement: the concept asks whether `r.vertices()` is valid. An adapter
+   can expose `vertices()` and forward to `points()` without editing the
+   original type.
+3. Distinguish **satisfying** the compiler's constraints from **modeling** the
+   intended contract. The library concept `std::strict_weak_order<R, T, U>`
+   checks that `R` is usable as a predicate on the relevant combinations of
+   `T` and `U`. The caller must also honor the ordering laws, such as
+   irreflexivity: `compare(x, x)` must be false.
+
+```cpp
+// From the chapter root: cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include "geo/geo.hpp" // geo::renderable, geo::Triangle (§1.9); geo::Vec2 (§1.2)
+#include <concepts>    // std::strict_weak_order
+#include <span>        // std::span: non-owning window over contiguous elements
+
+struct OpenPath {
+    std::span<const geo::Vec2<double>> vertices() const { return {}; }
+};
+struct PointSource {
+    std::span<const geo::Vec2<double>> points() const { return {}; }
+};
+struct AdaptedPoints {
+    PointSource source;
+    std::span<const geo::Vec2<double>> vertices() const { return source.points(); }
+};
+struct LessOrEqual {
+    constexpr bool operator()(int a, int b) const { return a <= b; }
+};
+
+int main() {
+    static_assert(geo::renderable<geo::Triangle>);
+    static_assert(geo::renderable<OpenPath>);      // <- signature matches
+    static_assert(!geo::renderable<PointSource>);
+    static_assert(geo::renderable<AdaptedPoints>);
+    static_assert(std::strict_weak_order<LessOrEqual, int, int>);
+    static_assert(LessOrEqual{}(2, 2));           // <- breaks the ordering law
+}
+```
+
+That last assertion is a reason **not** to pass `LessOrEqual` to a sort.
+`std::strict_weak_order` is defined in terms of `std::relation`, the concept
+for calling a predicate with both types; the compiler checks the same
+constraints for both, even though their documented contracts differ.
+The upside of structural constraints is that existing types work with new
+generic code. A third-party type needn't include the consumer's concept
+header or declare an implementation for every library that accepts it.
+
+**Check:** why does `PointSource` fail while `OpenPath` passes? → *The compiler
+checks the named call and its result type. It cannot infer an equivalent
+method name or conclude that a sequence of vertices forms a closed shape.*
+
+### 1.9.2 Opt in when matching syntax isn't enough
+
+Suppose a separate drawing API fills closed meshes rather than drawing any
+path. A **nominal** interface calls for an explicit declaration of intent.
+C++ can express that policy inside an ordinary concept: require a marker
+**and** the operations the consumer will use.
+
+1. `requires { typename T::closed_mesh_tag; }` checks that `T` has a nested
+   type of that name. Which type it aliases is irrelevant; its presence is
+   the opt-in.
+2. An empty base class offers another marker. A Boolean variable template
+   such as `enable_mesh<T>` can recognize public inheritance with
+   `std::derived_from<T, ClosedMeshTag>` from `<concepts>`. An explicit
+   specialization (`template<>`) can opt in a type you cannot edit.
+3. In both policies, keep `geo::renderable<T>`. A marker records a promise;
+   the structural check still catches a missing or wrongly typed `vertices()`.
+
+```cpp
+// From the chapter root: cl /std:c++latest /W4 /EHsc /I include fence.cpp
+#include "geo/geo.hpp" // geo::renderable (§1.9); geo::Vec2 (§1.2)
+#include <concepts>    // std::derived_from: public, unambiguous base or same type
+#include <span>        // std::span: non-owning window over contiguous elements
+
+struct MarkedMesh {
+    using closed_mesh_tag = void;
+    std::span<const geo::Vec2<double>> vertices() const { return {}; }
+};
+template<class T>
+concept AliasMesh = geo::renderable<T> && requires { typename T::closed_mesh_tag; };
+
+struct ClosedMeshTag {};
+struct TaggedMesh : ClosedMeshTag {
+    std::span<const geo::Vec2<double>> vertices() const { return {}; }
+};
+struct IncompleteMesh : ClosedMeshTag {};      // <- opted in, but no vertices()
+struct ImportedMesh {
+    std::span<const geo::Vec2<double>> vertices() const { return {}; }
+};
+template<class T>
+inline constexpr bool enable_mesh = std::derived_from<T, ClosedMeshTag>;
+template<>
+inline constexpr bool enable_mesh<ImportedMesh> = true;
+template<class T>
+concept OptedInMesh = enable_mesh<T> && geo::renderable<T>;
+
+int main() {
+    static_assert(AliasMesh<MarkedMesh>);
+    static_assert(!AliasMesh<ImportedMesh>);    // <- no nested alias
+    static_assert(OptedInMesh<TaggedMesh>);     // <- opted in through the base
+    static_assert(OptedInMesh<ImportedMesh>);
+    static_assert(!OptedInMesh<IncompleteMesh>);
+}
+```
+
+The standard library uses similar hooks. Iterator category tags distinguish
+promises that an expression check alone cannot prove: a `std::forward_iterator`
+must support independent passes, while `std::input_iterator` does not promise
+that advancing one iterator leaves a previous position usable. Likewise,
+`std::ranges::view` requires `std::ranges::enable_view<T>` in addition to
+range and move support. Chapter 02's custom view opts in through
+`std::ranges::view_base`. An ordinary `std::vector<T>` is a range, but it
+does not opt in as a view.
+
+**Check:** should a consumer accept `IncompleteMesh` because it inherits the
+tag? → *No. The tag expresses intent, but without `vertices()` the consumer
+cannot do its work.*
+
+### 1.9.3 Opt out when the common case is safe to assume
+
+If nearly every type with a certain operation meets its contract, requiring
+each type to register would add noise. Start with structural matching and
+provide an opt-out for exceptions. `std::ranges::sized_range<R>` is a range
+whose length can be obtained in amortized constant time. The compiler cannot
+read a `size()` signature and tell whether it walks the whole range.
+
+1. The example's `PointLog` keeps its entries in `std::forward_list<int>`,
+   a singly linked sequence. Its `size()` counts entries using
+   `std::ranges::distance(points)`; these iterators cannot be subtracted, so
+   counting visits every entry.
+2. The standard explicitly allows a specialization of
+   `std::ranges::disable_sized_range` for this program-defined type. Setting
+   it to `true` prevents the `std::ranges::size` function object from using
+   the member `size()` or a free `size()` found via argument-dependent lookup
+   (lookup in namespaces associated with the argument type). Because the
+   iterator and sentinel also don't support subtraction, there is no other
+   constant-time size route here.
+3. Direct `log.size()` still works. The opt-out affects the generic range
+   contract, not the member itself.
+
+```cpp
+#include <forward_list> // std::forward_list: singly linked sequence
+#include <ranges>       // range, sized_range, distance, disable_sized_range
+
+struct PointLog {
+    std::forward_list<int> points{4, 7, 9};
+    auto begin() const { return points.begin(); }
+    auto end() const { return points.end(); }
+    auto size() const { return std::ranges::distance(points); }
+};
+
+template<>
+inline constexpr bool std::ranges::disable_sized_range<PointLog> = true;
+
+int main() {
+    static_assert(std::ranges::range<PointLog>);
+    static_assert(!std::ranges::sized_range<PointLog>);
+    return PointLog{}.size() == 3 ? 0 : 1;
+}
+```
+
+**Check:** why opt out here rather than delete `size()`? → *Callers can still
+ask explicitly for the count. Generic code won't mistake that linear count
+for the amortized constant-time operation it needs.*
+
 ## 1.10 Run it yourself
 
 ```powershell

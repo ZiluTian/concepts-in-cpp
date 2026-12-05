@@ -811,6 +811,7 @@ int main() {
 
 - **Q:** how does this compare with SFINAE? **A:** substitution failure is not an error (SFINAE) can also drop unsuitable overloads. A named constraint states the requirement directly and can make a failure easier to diagnose.
 - **Q:** does this concept guarantee the result is also `T`? **A:** no. It only tests the expression. That's why the example lets `auto` deduce the result type.
+- **Q:** does passing a concept prove the operation behaves as intended? **A:** no. For example, a comparator can return `bool` for every pair and still return `true` when comparing an element with itself. [Chapter 01 §1.9.1](../01-concepts-geometry/README.md#191-structural-concepts-a-match-is-not-a-proof-of-behavior) shows what structural checking can prove and when to add an explicit opt-in or opt-out.
 
 ### std::ranges
 

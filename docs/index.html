@@ -1170,6 +1170,7 @@ int main() {
         <ol class="fus">
           <li><b>Q:</b> how does this compare with SFINAE? <b>A:</b> substitution failure is not an error (SFINAE) can also drop unsuitable overloads. A named constraint states the requirement directly and can make a failure easier to diagnose.</li>
           <li><b>Q:</b> does this concept guarantee the result is also <code>T</code>? <b>A:</b> no. It only tests the expression. That's why the example lets <code>auto</code> deduce the result type.</li>
+          <li><b>Q:</b> does passing a concept prove the operation behaves as intended? <b>A:</b> no. For example, a comparator can return <code>bool</code> for every pair and still return <code>true</code> when comparing an element with itself. <a href="https://github.com/ZiluTian/concepts-in-cpp/blob/main/01-concepts-geometry/README.md#191-structural-concepts-a-match-is-not-a-proof-of-behavior">Chapter 01 §1.9.1</a> shows what structural checking can prove and when to add an explicit opt-in or opt-out.</li>
         </ol>
       </details>
     </div>
@@ -1977,7 +1978,7 @@ setupDeck('dictionary-deck', 'dictionary', '.dentry', '.dterm');
 const CHAPTERS = [
   {n:"01",dir:"01-concepts-geometry",title:"concepts-geometry",theme:"Concepts-driven geometry",
    explain:"A small 2D/3D geometry library (vectors, shapes) used as the vehicle to teach C++20 concepts end to end: what a concept is, how to constrain templates with concept and requires, and why concepts replace brittle SFINAE with readable, compile-time-checkable contracts.",
-   learn:["concept / requires","constrained templates","SFINAE vs concepts","overload ranking","static_assert proofs"]},
+    learn:["concept / requires","constrained templates","SFINAE vs concepts","overload ranking","structural & opt-in concepts","static_assert proofs"]},
   {n:"02",dir:"02-ranges-stream",title:"ranges-stream",theme:"Ranges data-stream engine",
    explain:"Lazy data processing with ranges: pipelines that only describe work and run nothing until the result is consumed. Includes a custom sliding-window view, wired into the | pipeline exactly like a standard view, to show how the view protocol really works.",
    learn:["lazy vs eager views","view protocol","range_adaptor_closure","views::chunk / join / zip","ranges::to"]},
