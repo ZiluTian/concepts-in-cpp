@@ -225,7 +225,8 @@
   .primer-map strong{color:var(--fg)}
   .primer-map p:last-child{margin-bottom:0}
   .primer-map .mindmap{margin:18px 0}
-  .primer-map .mindmap h4{margin:0 0 10px;color:var(--fg);font-size:14px}
+  .primer-map h4{margin:18px 0 8px;color:var(--fg);font-size:15px}
+  .primer-map .mindmap h4{margin-top:0}
   .mindmap .mindmap-root{width:fit-content;margin:0 auto;padding:7px 14px;
     border:1px solid var(--cyan);border-radius:8px;color:var(--cyan2);font-weight:700}
   .mindmap .mindmap-branches{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
@@ -407,6 +408,13 @@
   </div>
   <div class="primer-map">
     <h3>The big picture: the C++ abstract machine</h3>
+    <p>C++ inherits much of C's syntax and its close control over data and memory.
+       It adds abstractions such as classes and templates while aiming to keep
+       their cost comparable to a direct implementation of the same work. This
+       is the <strong>zero-overhead principle</strong>, a design goal rather than a
+       claim that every feature is free. One program can combine procedural code
+       (functions and control flow), object-oriented code (classes and virtual
+       interfaces), and generic code (algorithms written for families of types).</p>
     <p>The <strong>abstract machine</strong> is the standard's model of a C++ program:
        it describes objects, how expressions are evaluated, and what effects an
        execution can have. A compiler can choose different instructions, storage,
@@ -427,28 +435,130 @@
             <span>Control flow · errors · concurrency</span></li>
       </ul>
     </div>
-    <p>Use the four branches to decide which question you're trying to answer:</p>
+    <h4>Types: what the compiler knows, and what execution can discover</h4>
+    <p>C++ is <strong>statically typed</strong>: expression types are determined at
+       compile time, even when <code>auto</code> asks the compiler to deduce a type
+       or a template has to wait for its arguments. The compiler uses types
+       to check operations, choose function overloads, and check template constraints
+       before execution. An expression's <strong>value category</strong> also matters:
+       naming an existing object and producing a temporary value can select
+       different reference overloads. Constant-expression rules specify which
+       computations can or must be completed before the program runs.
+       C++ is also commonly called <strong>strongly typed</strong>
+       because types constrain which operations are allowed. That doesn't mean there
+       are no implicit conversions, or that every operation is safe once it compiles.</p>
+    <p>Classes and enumerations are generally <strong>nominal types</strong>:
+       separately declared types are distinct even if their members or underlying
+       representations match. Overloads give a function or operator different
+       implementations for different types, and templates describe families of
+       functions or types. When the compiler selects an overload or template
+       specialization using the static types, that's <strong>static polymorphism</strong>.</p>
+    <p>Some questions depend on the actual object at runtime. A reference declared
+       as <code>Base&amp;</code> still gives you the <code>Base</code> interface even
+       when it refers to an object of a derived class. A virtual call chooses the implementation for that object's
+       dynamic type: <strong>dynamic polymorphism</strong>. A checked downcast such
+       as <code>dynamic_cast&lt;Derived*&gt;(p)</code> can find a <code>Derived</code>
+       object through a pointer to a polymorphic base and returns null on mismatch.
+       A raw pointer access, by contrast, generally does not check bounds or
+       lifetime. <a href="#primer-language">Explore language and type rules</a>.</p>
+
+    <h4>Objects, ownership, and garbage collection</h4>
+    <p>A C++ <strong>object</strong> is a region of storage with a type and a lifetime;
+       an <code>int</code> is an object just as an instance of a class is.
+       Classes group data and operations, control access to their members, and can
+       opt into inheritance and virtual dispatch. Objects of a class can live
+       directly in local variables, inside other objects, or in dynamically allocated
+       storage. Using a class doesn't require allocating it separately.
+       <strong>Storage duration</strong> describes how long storage is available:
+       <em>automatic</em> for ordinary block locals, <em>static</em> for storage
+       that lasts for the program, <em>thread</em> for storage tied to a thread,
+       and <em>dynamic</em> for storage managed through allocation and deallocation.
+       Lifetime is about the object itself; storage can outlive it.</p>
+    <p>C++ does not require a tracing garbage collector that scans for unreachable
+       objects. Its usual model is <strong>RAII</strong> (Resource Acquisition Is
+       Initialization): an object owns a resource and
+       releases it in its destructor. Leaving a scope normally or by exception
+       unwinding destroys its fully constructed local guards. For dynamic objects,
+       <code>std::unique_ptr&lt;T&gt;</code> represents one owner;
+       <code>std::shared_ptr&lt;T&gt;</code> destroys the managed object when the last
+       owner releases it. Reference counting doesn't collect cycles: two objects that
+       own one another can both stay alive. A <code>std::weak_ptr&lt;T&gt;</code> observes
+       shared ownership without contributing to it. At a lower level,
+       <code>new</code> can allocate storage and construct an object, and
+       <code>delete</code> can destroy the object and release that storage. In
+       everyday code, containers and owning types usually handle those steps for you.
+       <a href="#primer-objects">Explore the object model</a>.</p>
+
+    <h4>The standard library and the execution model</h4>
+    <p>The ISO C++ standard defines the core language and the standard library.
+       The library gives you reusable types with contracts: containers manage elements,
+       algorithms process sequences, and views can expose data without owning it.
+       A contract tells you when references or iterators become invalid and how work
+       grows with input size. The Standard Template Library (STL) model of containers,
+       iterators, and algorithms is one part of the wider library, which also covers
+       strings, I/O, numerics, time, and concurrency. Some C library functions are
+       available through C++ headers such as <code>&lt;cstdio&gt;</code>.
+       <a href="#primer-library">Explore library contracts</a>.</p>
+    <p>Lazy ranges and coroutines can defer work until it is requested. When several
+       threads run, the memory model specifies how synchronization orders their
+       operations and which effects they can observe. Lambda expressions create
+       callable objects that can carry data from the surrounding scope. Exceptions
+       provide a separate path for failures: <code>throw</code> can transfer control
+       to a matching <code>catch</code>, unwinding scopes along the way.
+       <a href="#primer-modern">Explore composition and concurrency</a>.</p>
+
+    <h4>From source to execution</h4>
+    <p>In a typical native build:</p>
     <ol>
-      <li><a href="#primer-language">What does an expression mean?</a> Its type helps
-          determine which operations are allowed. Its value category tells you how it
-          relates to an object or a value, which affects reference binding and overload
-          choice. The language also specifies what must be known at compile time and
-          what can wait until execution.</li>
-      <li><a href="#primer-objects">What objects exist, and when can you use them?</a>
-          Storage is memory; an object's lifetime is the interval during which that
-          object exists there. A pointer or reference can give access to an object
-          without owning it or keeping it alive. An object's actual type can also
-          determine which virtual function runs.</li>
-      <li><a href="#primer-library">What does the standard library promise?</a>
-          Containers manage elements, algorithms operate on sequences, and views can
-          provide access to storage owned elsewhere. Their contracts describe who
-          owns what, when access becomes invalid, and how work grows with input size.</li>
-      <li><a href="#primer-modern">How do parts of a program fit together?</a>
-          Constraints state which types can participate, and typed results express
-          success or failure. Lazy ranges and coroutines control when work is
-          performed. When several threads run, the C++ memory model governs what
-          their operations can observe and how synchronization orders access.</li>
+      <li><strong>Preprocess.</strong> Expand directives such as <code>#include</code>
+          and macros. A source file after preprocessing forms a <strong>translation
+          unit</strong>, the input to compilation.</li>
+      <li><strong>Compile.</strong> Parse each translation unit, check its types and
+          rules, and normally emit an object file with machine code, data, and
+          references to symbols defined elsewhere.</li>
+      <li><strong>Link.</strong> Combine the object files and libraries and resolve
+          references to definitions. A declaration can be enough to compile a call;
+          the link can still fail if the called function's definition is missing.</li>
+      <li><strong>Load and run.</strong> The operating system maps the executable and
+          any required shared libraries. In a hosted program, startup code sets up
+          the runtime and calls <code>main</code>. Static initialization occurs before
+          dynamic initialization; some non-local dynamic initialization can be deferred.</li>
     </ol>
+    <p><a href="#chapter-09">Read Chapter 09 for compilation and linking in depth</a>.</p>
+    <p>The traditional way to make library declarations available is to include a
+       header, such as <code>&lt;iostream&gt;</code> for the <code>std::cout</code>
+       output stream. C++20 modules let code import declarations exported by a
+       named unit. C++23 also defines the named standard-library module
+       <code>std</code>; where the toolchain supports it, <code>import std;</code>
+       exposes library names such as <code>std::println</code> for formatted output.
+       The header-based form and the module form both use the standard library.
+       The <code>std.compat</code> module additionally exports global names for the C
+       library facilities provided by C++.</p>
+    <p>At a smaller scale, <strong>scopes</strong> control where names are visible,
+       and <strong>namespaces</strong> keep groups of declarations from colliding.
+       Attributes such as <code>[[nodiscard]]</code> communicate intent to the
+       compiler, and <code>static_assert</code> rejects the build if a required
+       compile-time condition is false.</p>
+    <h4>Portability, compatibility, and guidelines</h4>
+    <p>Standard C++ source can be rebuilt for different platforms, but the compiled
+       files must agree on an <strong>application binary interface (ABI)</strong>:
+       calling conventions, data layout, and how names appear in object files.
+       C++ shares much of C's syntax, but some valid C programs are invalid C++.
+       For example, C allows an implicit conversion from <code>void*</code> to an
+       object pointer; C++ requires an explicit conversion. <code>extern "C"</code>
+       asks for C language linkage at an interface. Inline assembly is also possible
+       on some toolchains, but its syntax and meaning depend on the compiler and
+       target processor.</p>
+    <p>Compilers and standard libraries implement different sets of features, so
+       the selected language version and toolchain matter, especially for newer
+       facilities such as modules, contracts, and reflection. The
+       <a href="https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines">C++ Core Guidelines</a>
+       are recommendations for writing type- and resource-safe code; they are not
+       additional rules of the ISO language.</p>
+    <p>Further reading: Wikipedia's <a href="https://en.wikipedia.org/wiki/C%2B%2B#Language">C++: Language</a>,
+       <a href="https://en.wikipedia.org/wiki/C%2B%2B_syntax">C++ syntax</a>,
+       <a href="https://en.wikipedia.org/wiki/C%2B%2B#Standard_library">Standard library</a>,
+       and <a href="https://en.wikipedia.org/wiki/C%2B%2B#Compatibility">Compatibility</a>.</p>
     <p>On your first pass, read the walkthrough and example in each card. Come back
        for the interview follow-ups when you can explain the idea in your own words.
        Or take the big picture straight into <a href="#chapter-01">Chapter&nbsp;01</a>

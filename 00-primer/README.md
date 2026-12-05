@@ -5,6 +5,14 @@
 
 ## The big picture: the C++ abstract machine
 
+C++ inherits much of C's syntax and its close control over data and memory.
+It adds abstractions such as classes and templates while aiming to keep their
+cost comparable to a direct implementation of the same work. This is the
+**zero-overhead principle**, a design goal rather than a claim that every
+feature is free. One program can combine procedural code (functions and
+control flow), object-oriented code (classes and virtual interfaces), and
+generic code (algorithms written for families of types).
+
 The **abstract machine** is the standard's model of a C++ program: it describes
 objects, how expressions are evaluated, and what effects an execution can have.
 A compiler can choose different instructions, storage, and optimizations as long
@@ -23,27 +31,136 @@ flowchart LR
     CPP --> Execution["Execution and composition<br/>Control flow · errors · concurrency"]
 ```
 
-Use the four branches to decide which question you're trying to answer:
+#### Types: what the compiler knows, and what execution can discover
 
-1. **[What does an expression mean?](#part-1--core-c-language)** Its type helps
-   determine which operations are allowed. Its value category tells you how it
-   relates to an object or a value, which affects reference binding and overload
-   choice. The language also specifies what must be known at compile time and
-   what can wait until execution.
-2. **[What objects exist, and when can you use them?](#part-2--core-c-object-model)**
-   Storage is memory; an object's lifetime is the interval during which that
-   object exists there. A pointer or reference can give access to an object
-   without owning it or keeping it alive. An object's actual type can also
-   determine which virtual function runs.
-3. **[What does the standard library promise?](#part-3--core-c-standard-library)**
-   Containers manage elements, algorithms operate on sequences, and views can
-   provide access to storage owned elsewhere. Their contracts describe who
-   owns what, when access becomes invalid, and how work grows with input size.
-4. **[How do parts of a program fit together?](#part-4--modern-library-features-c2026)**
-   Constraints state which types can participate, and typed results express
-   success or failure. Lazy ranges and coroutines control when work is
-   performed. When several threads run, the C++ memory model governs what
-   their operations can observe and how synchronization orders access.
+C++ is **statically typed**: expression types are determined at compile time,
+even when `auto` asks the compiler to deduce a type or a template has to wait
+for its arguments. The compiler uses types to check operations,
+choose function overloads, and check template constraints before execution.
+An expression's **value category** also matters: naming an existing object
+and producing a temporary value can select different reference overloads.
+Constant-expression rules specify which computations can or must be completed
+before the program runs.
+C++ is also commonly called **strongly typed** because types constrain which
+operations are allowed. That doesn't mean there are no implicit conversions,
+or that every operation is safe once it compiles.
+
+Classes and enumerations are generally **nominal types**: separately declared
+types are distinct even if their members or underlying representations match.
+Overloads give a function or operator different implementations for different
+types, and templates describe families of functions or types. When the
+compiler selects an overload or template specialization using the static
+types, that's **static polymorphism**.
+
+Some questions depend on the actual object at runtime. A reference declared as
+`Base&` still gives you the `Base` interface even when it refers to an object
+of a derived class. A virtual call chooses the implementation for that object's dynamic
+type: **dynamic polymorphism**. A checked downcast such as
+`dynamic_cast<Derived*>(p)` can find a `Derived` object through a pointer to
+a polymorphic base and returns null on mismatch. A raw pointer access, by
+contrast, generally does not check bounds or lifetime.
+[Explore language and type rules](#part-1--core-c-language).
+
+#### Objects, ownership, and garbage collection
+
+A C++ **object** is a region of storage with a type and a lifetime;
+an `int` is an object just as an instance of a class is. Classes group data
+and operations, control access to their members, and can opt into inheritance
+and virtual dispatch. Objects of a class can live directly in local variables,
+inside other objects, or in dynamically allocated storage. Using a class
+doesn't require allocating it separately. **Storage duration** describes
+how long storage is available: *automatic* for ordinary block locals,
+*static* for storage that lasts for the program, *thread* for storage tied
+to a thread, and *dynamic* for storage managed through allocation and
+deallocation. Lifetime is about the object itself; storage can outlive it.
+
+C++ does not require a tracing garbage collector that scans for unreachable
+objects. Its usual model is **RAII** (Resource Acquisition Is Initialization):
+an object owns a resource and releases it
+in its destructor. Leaving a scope normally or by exception unwinding destroys
+its fully constructed local guards. For dynamic objects, `std::unique_ptr<T>`
+represents one owner; `std::shared_ptr<T>` destroys the managed object when the
+last owner releases it. Reference counting doesn't collect cycles: two objects
+that own one another can both stay alive. A `std::weak_ptr<T>` observes shared
+ownership without contributing to it.
+At a lower level, `new` can allocate storage and construct an object, and
+`delete` can destroy the object and release that storage. In everyday code,
+containers and owning types usually handle those steps for you.
+[Explore the object model](#part-2--core-c-object-model).
+
+#### The standard library and the execution model
+
+The ISO C++ standard defines the core language and the standard library.
+The library gives you reusable types with contracts: containers manage
+elements, algorithms process sequences, and views can expose data without
+owning it. A contract tells you when references or iterators become invalid
+and how work grows with input size. The Standard Template Library (STL) model
+of containers, iterators, and algorithms is one part of the wider library,
+which also covers strings, I/O, numerics, time, and concurrency. Some C library
+functions are available through C++ headers such as `<cstdio>`.
+[Explore library contracts](#part-3--core-c-standard-library).
+Lazy ranges and coroutines can defer work until it is requested. When several
+threads run, the memory model specifies how synchronization orders their
+operations and which effects they can observe.
+Lambda expressions create callable objects that can carry data from the
+surrounding scope. Exceptions provide a separate path for failures: `throw`
+can transfer control to a matching `catch`, unwinding scopes along the way.
+[Explore composition and concurrency](#part-4--modern-library-features-c2026).
+
+#### From source to execution
+
+In a typical native build:
+
+1. **Preprocess.** Expand directives such as `#include` and macros. A source file
+   after preprocessing forms a **translation unit**, the input to compilation.
+2. **Compile.** Parse each translation unit, check its types and rules, and
+   normally emit an object file with machine code, data, and references to
+   symbols defined elsewhere.
+3. **Link.** Combine the object files and libraries and resolve references to
+   definitions. A declaration can be enough to compile a call; the link can
+   still fail if the called function's definition is missing.
+4. **Load and run.** The operating system maps the executable and any required
+   shared libraries. In a hosted program, startup code sets up the runtime
+   and calls `main`. Static initialization occurs before dynamic initialization;
+   some non-local dynamic initialization can be deferred.
+   [Read the compilation and linking lesson](../09-core-cpp/README.md#97-compilation-linking--the-static-initialization-fiasco).
+
+The traditional way to make library declarations available is to include a
+header, such as `<iostream>` for the `std::cout` output stream. C++20 modules
+let code import declarations exported by a named unit. C++23 also
+defines the named standard-library module `std`; where the toolchain
+supports it, `import std;` exposes library names such as `std::println`
+for formatted output. The header-based form and the module form both
+use the standard library. The `std.compat` module additionally exports
+global names for the C library facilities provided by C++.
+
+At a smaller scale, **scopes** control where names are visible, and
+**namespaces** keep groups of declarations from colliding. Attributes such as
+`[[nodiscard]]` communicate intent to the compiler, and `static_assert`
+rejects the build if a required compile-time condition is false.
+
+#### Portability, compatibility, and guidelines
+
+Standard C++ source can be rebuilt for different platforms, but the
+compiled files must agree on an **application binary interface (ABI)**:
+calling conventions, data layout, and how names appear in object files.
+C++ shares much of C's syntax, but some valid C programs are invalid C++.
+For example, C allows an implicit conversion from `void*` to an object
+pointer; C++ requires an explicit conversion. `extern "C"` asks for C language
+linkage at an interface. Inline assembly is also possible on some toolchains,
+but its syntax and meaning depend on the compiler and target processor.
+
+Compilers and standard libraries implement different sets of features, so
+the selected language version and toolchain matter, especially for newer
+facilities such as modules, contracts, and reflection. The
+[C++ Core Guidelines](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines)
+are recommendations for writing type- and resource-safe code; they are not
+additional rules of the ISO language.
+
+Further reading: Wikipedia's [C++: Language](https://en.wikipedia.org/wiki/C%2B%2B#Language),
+[C++ syntax](https://en.wikipedia.org/wiki/C%2B%2B_syntax),
+[Standard library](https://en.wikipedia.org/wiki/C%2B%2B#Standard_library),
+and [Compatibility](https://en.wikipedia.org/wiki/C%2B%2B#Compatibility).
 
 ## How to read the primer
 
