@@ -36,6 +36,11 @@ that makes the reader reverse-engineer the lesson from `main.cpp`.
   new card while keeping keyboard focus on the button. A layout-only change preserves
   the text, examples, numbering order, and follow-ups. The Markdown still works as
   a continuous document.
+- **Decks live on the page grid, not in a floating column.** Deck controls, cards, and
+  the sticky navigation span the full content width, like the section headings and
+  every other surface. Readable width belongs on prose lines (left-aligned `ch`
+  caps), never on panels: a fixed-width column centered inside a full-width wrap
+  drifts from both edges, and the gap grows as the viewport widens.
 - **The interview rehearsal is a flip-card deck.** One question per card: the front
   carries the question and the review links, the back a concise answer. Clicking the
   card or its button flips it; links inside a card must not flip it; navigating away
@@ -414,3 +419,6 @@ hand-waving. Short paragraphs; every sentence carries information.
 - [ ] Every snippet compiles as shown (complete program, or dependency preamble with
       includes + verbatim user-defined declarations + provenance); snippets that claim
       an output were executed and match.
+- [ ] At a wide viewport, deck controls, cards, and navigation share the section
+      headings' left edge (measured, not eyeballed) — no fixed-width panel floating
+      inside the page grid.
