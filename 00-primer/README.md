@@ -1,33 +1,49 @@
 # 00 — The C++ Primer
 
-> Modern C++ gives you ways to say what your data means, who keeps it alive, and
-> how to work with it. This primer connects those decisions before teaching the syntax.
+> The C++ standard describes what a program means through an abstract machine.
+> Use that model to reason about the program before looking at how a compiler runs it.
 
-## The big picture: from text to a result
+## The big picture: the C++ abstract machine
 
-Imagine a program that reads temperature readings and shows the numbers above 40.
-It receives `"42"` and `"oops"` as text. It accepts `42`, reports that `"oops"`
-isn't a number, and keeps `42` for later. When it shows the readings above 40,
-it can scan the stored numbers without making a second collection.
+The **abstract machine** is the standard's model of a C++ program: it describes
+objects, how expressions are evaluated, and what effects an execution can have.
+A compiler can choose different instructions, storage, and optimizations as long
+as the program's observable behavior stays within what the standard permits.
+This is the **as-if rule**. If the program has undefined behavior, the standard
+places no requirements on that behavior.
 
-Each part of the primer answers a question about that same program:
+### Mind map
 
-1. **[What does a piece of code mean?](#part-1--core-c-language)** The core language
-   distinguishes the text `"42"` from the integer `42`. It also lets you tell
-   whether an operation works with an existing number or produces a new one.
-2. **[Where does the data live, and for how long?](#part-2--core-c-object-model)**
-   Once the program stores `42`, other code can refer to that stored number.
-   Those references can only be used while the number is still there. This is
-   the object model: what exists in memory and how long it can be used.
-3. **[What tools are already available?](#part-3--core-c-standard-library)**
-   A standard-library container can own all the readings. A *view* lets another
-   part of the program read the same data without copying or owning it.
-4. **[How do the pieces fit together?](#part-4--modern-library-features-c2026)**
-   Modern C++ can represent “number or reason for failure” as one result, and can
-   express “show only readings above 40” as a filter that runs as you read it.
+```mermaid
+flowchart LR
+    CPP["C++ abstract machine"]
+    CPP --> Language["Language and translation<br/>Types · expressions · functions · templates"]
+    CPP --> Objects["Objects and lifetimes<br/>Classes · storage · lifetime · ownership"]
+    CPP --> Library["Standard library<br/>Containers · algorithms · views"]
+    CPP --> Execution["Execution and composition<br/>Control flow · errors · concurrency"]
+```
 
-**Check:** If the program discards the collection, can a view still read `42`?
-→ *No. The collection owns the reading; the view only gives access to it.*
+Use the four branches to decide which question you're trying to answer:
+
+1. **[What does an expression mean?](#part-1--core-c-language)** Its type helps
+   determine which operations are allowed. Its value category tells you how it
+   relates to an object or a value, which affects reference binding and overload
+   choice. The language also specifies what must be known at compile time and
+   what can wait until execution.
+2. **[What objects exist, and when can you use them?](#part-2--core-c-object-model)**
+   Storage is memory; an object's lifetime is the interval during which that
+   object exists there. A pointer or reference can give access to an object
+   without owning it or keeping it alive. An object's actual type can also
+   determine which virtual function runs.
+3. **[What does the standard library promise?](#part-3--core-c-standard-library)**
+   Containers manage elements, algorithms operate on sequences, and views can
+   provide access to storage owned elsewhere. Their contracts describe who
+   owns what, when access becomes invalid, and how work grows with input size.
+4. **[How do parts of a program fit together?](#part-4--modern-library-features-c2026)**
+   Constraints state which types can participate, and typed results express
+   success or failure. Lazy ranges and coroutines control when work is
+   performed. When several threads run, the C++ memory model governs what
+   their operations can observe and how synchronization orders access.
 
 ## How to read the primer
 
@@ -37,11 +53,11 @@ You can also take the big picture straight into
 [Chapter 01](../01-concepts-geometry/README.md) and return to the relevant part
 whenever a term slows you down.
 
-Each card gives you four things:
+Each card gives you a small problem to solve:
 
 1. a **plain-English walkthrough** (numbered steps),
 2. a tiny **example** you can compile,
-3. the **cost / pitfall** to remember, and
+3. a **check** to see if you can predict the outcome, and
 4. an **"if they follow up…"** chain — the next question an interviewer asks, with the
    precise answer.
 
@@ -57,64 +73,75 @@ _The grammar and semantics every chapter leans on: values, lifetimes, and the co
 
 ### value categories & lifetimes
 
-1. **Classify the expression** (not the variable): if `&e` is well-formed, `e` is an **lvalue** — the name `x`, or `*p`, both denote an object with identity.
-2. If `e` denotes only a value with no identity, it's a **prvalue** — `make()`, `x + y`, `T{}`.
-3. If `e` denotes an object you're allowed to move from, it's an **xvalue** — `std::move(x)` is exactly this.
-4. **Object lifetime** is separate: the window from an object's construction to its destruction. Any expression that denotes an object outside that window is UB.
+When you store a reading, are you naming the number already in memory, computing a fresh value, or offering an existing object as a source for a move? Those are three different ways to use an expression.
+
+1. `reading` is an **lvalue**: it identifies the existing object. `int& same = reading` gives that object a second name.
+2. `reading + 1` is a **prvalue**: it computes a value used here to initialize a new object, `next`.
+3. `std::move(reading)` from `<utility>` is an **xvalue**: it still identifies `reading`, but makes it eligible to bind to an rvalue-reference overload. `int&& offered` binds to the same object.
+4. **Lifetime** is a separate question: an alias can still be written in your code after the object it refers to has been destroyed, but reading through it is invalid.
 
 ```cpp
-int x = 42;
-int&  r = x;              // x: lvalue expr -> r refers to the object x names
-int&& q = std::move(x);   // std::move(x): xvalue -> q binds to x's object
-auto  s = make();         // make(): prvalue -> s initializes from its value
-int*  p = &x;             // ok: x has identity
-// int* d = &make();      // ill-formed: a prvalue has no identity
+#include <utility>  // std::move
+
+int main() {
+    int reading = 42;
+    int& same = reading;
+    int next = reading + 1;
+    int&& offered = std::move(reading);
+    same = 50;
+    return next == 43 && offered == 50 ? 0 : 1;
+}
 ```
 
-**Cost / pitfall:** `std::move(x)` moves nothing — it only re-casts `x` (an lvalue) to an xvalue so a move ctor becomes eligible. And keeping `r`/`p`/`q` past the object's lifetime dangles; the compiler won't stop you.
+**Check:** why does `offered` read `50` while `next` stays `43`? → *`offered` refers to the original object; `next` holds the earlier computed result.*
 
 **If they follow up…**
 
-- **Q:** is the object itself an lvalue? **A:** no — the classification belongs to *expressions*: the name `x` is an lvalue expression denoting an object; the object has identity, it is not "an lvalue".
-- **Q:** what other expressions are xvalues besides `std::move`? **A:** any `static_cast<T&&>`, and member access on an xvalue/rvalue object keeps the xvalue category — the object expression's category carries through the `.` operator:
-
-  ```cpp
-  struct S { int m; };
-  S&& f();            // f() is an xvalue
-  void sink(int&);    // lvalue overload
-  void sink(int&&);   // xvalue overload
-  S s;
-  sink(s.m);          // s.m   is an lvalue  -> sink(int&)
-  sink(f().m);        // f().m is an xvalue  -> sink(int&&)
-  ```
-
-  But "keeps the xvalue" is **not** "you may assign to it": the left operand of the built-in `=` must be a modifiable *lvalue*, so `f().m = 1;` is ill-formed — an xvalue member binds to `T&&`, it cannot be overwritten.
-- **Q:** can a prvalue bind to `const T&`? **A:** yes — the temporary is materialized and its lifetime extended to the reference's; that is how `void f(const T&)` accepts `f(42)`.
+- **Q:** is `offered` an xvalue when you use its name? **A:** no. Its declared type is `int&&`, but the expression `offered` is an lvalue. The expression `std::move(offered)` is an xvalue.
+- **Q:** if a `Reading` has an `int value` member, what category is `std::move(reading).value`? **A:** it is an xvalue for a non-reference member. You can bind it to `int&&`; you can't assign through the built-in `=` because that requires a modifiable lvalue.
+- **Q:** can a computed value bind to `const int&`? **A:** yes. In `const int& next = reading + 1;`, the temporary integer lives as long as that local reference. Passing a temporary to a function by reference does not keep it alive beyond the call's full expression.
 
 ### type deduction & reference binding
 
-1. **Reference binding** is fixed by the reference's type, not the argument's: `T&` binds lvalues of type T only; `const T&` binds lvalues and rvalues (and extends a bound temporary's lifetime); `T&&` binds rvalues only.
-2. **Reference collapsing** decides what reference-to-reference becomes: `& &`, `& &&`, `&& &` all collapse to `&`; only `&& &&` stays `&&` — that is why a forwarding reference bound to an lvalue becomes an lvalue reference.
-3. **`auto` is template deduction in disguise:** `auto` ≡ by-value parameter, `auto&` ≡ `T&`, `const auto&` ≡ `const T&`, `auto&&` ≡ forwarding reference. Same rules, same failures.
-4. **Template deduction cases** (verified on MSVC 14.44): by-value `f(T)` strips top-level const — `f(ci)` deduces `T = int`; `g(const T&)` deduces `T = int` from const and non-const lvalues alike; forwarding `h(T&&)` deduces `T = int&` from an lvalue, `T = int` from an rvalue; `k(T&)` plus an rvalue is a hard compile error; arrays decay — `f(arr)` deduces `T = int*`.
+In `auto p = make();`, `make` is an ordinary function defined below. It returns the integer `42`, so `auto` deduces `int` and `p` starts at `42`. The name `p` doesn't make it a pointer. To edit a reading in place, you need a reference rather than a new value.
+
+1. `auto copy = p` creates a new `int`. Changing `copy` cannot change `p`.
+2. `auto& edit = p` deduces `int&`, an alias that can change `p`. `const auto& inspect = p` deduces `const int&`, a read-only way to access the same integer.
+3. In `takes_lvalue(T&&)`, `T` is deduced from the argument. This is a **forwarding reference**: an lvalue `int` deduces `T` as `int&`; the two reference markers collapse to `int&`. An integer literal deduces `T` as `int`, so the parameter is `int&&`.
 
 ```cpp
-template<class T> void f(T);        f(ci);  // T = int   (const stripped)
-template<class T> void g(const T&); g(ci);  // T = int
-template<class T> void h(T&&);     h(i);   // T = int& (collapses)
-                                   h(1);   // T = int
-template<class T> void k(T&);      k(1);   // ERROR: lvalue ref, rvalue arg
+#include <type_traits>  // std::is_lvalue_reference_v<T> tests whether T is T1&.
+
+int make() { return 42; }  // This example's function; not a standard-library name.
+
+template<class T>
+constexpr bool takes_lvalue(T&&) {
+    return std::is_lvalue_reference_v<T>;
+}
+
+int main() {
+    auto p = make();
+    auto copy = p;
+    auto& edit = p;
+    const auto& inspect = p;
+    edit = 50;
+    static_assert(takes_lvalue(p));
+    static_assert(!takes_lvalue(42));
+    return copy == 42 && inspect == 50 ? 0 : 1;
+}
 ```
 
-**Cost / pitfall:** `auto& r = make();` does not compile (an lvalue ref cannot bind a prvalue), and `auto x = v;` silently copies — deduction picks the type, you don't get a vote.
+**Check:** why does `inspect` show `50` even though it is `const`? → *The reference can't write the object; another alias can still change it.*
 
 **If they follow up…**
 
-- **Q:** difference between `decltype(x)` and `decltype((x))`? **A:** the first gives the declared type `T`; the extra parentheses make the expression a named lvalue, so the second gives `T&` (`const T&` for a const name).
-- **Q:** why does `auto& r = make();` fail but `auto&& rr = make();` compile? **A:** `auto&` is `T&` — an lvalue ref cannot bind a prvalue; `auto&&` deduces `T = U`, which collapses to `U&&` and binds.
-- **Q:** what does `f(T&&)` deduce from a string literal? **A:** the literal is an lvalue array, so `T` deduces as `const char (&)[N]` — an lvalue ref to the array; that is how the ch04 constructor sees `N`.
+- **Q:** what does `auto copy = inspect;` deduce? **A:** `int`. A by-value declaration drops the reference and the top-level `const`.
+- **Q:** what do `decltype(p)` and `decltype((p))` give? **A:** the first uses the declared type, `int`; the second applies the expression rule to an lvalue, giving `int&`.
+- **Q:** how do references collapse? **A:** if either reference marker is `&`, the result is `&`. Only `&&` combined with `&&` stays `&&`.
 
 ### the four casts: one job each
+
+Turning `3.99` into `3` and checking whether a base pointer actually points to a derived object are different requests. Choose a cast that states which request you are making.
 
 1. **`static_cast<T>(v)`** names the target type `T`. It handles conversions such as `double` to `int` (discarding the fractional part) and permitted downcasts from base to derived. A downcast to the wrong derived type is undefined behavior (UB).
 2. **`dynamic_cast<T>(v)`** checks a downcast at runtime using runtime type information (RTTI). The source class must be polymorphic (have a virtual function). On mismatch a pointer cast returns `nullptr`; a reference cast throws `std::bad_cast` (declared in `<typeinfo>`).
@@ -141,6 +168,8 @@ int main() {
 
 **Cost / pitfall:** a checked downcast can cost runtime work; an unchecked downcast requires you to prove the object's type yourself. See [Chapter 09 §9.4–9.5](../09-core-cpp/README.md#95-casts--keywords-one-job-each) for more examples.
 
+**Check:** why does the cast of `&plain` return null? → *`plain` is an actual `Base` object; it has no enclosing `Derived` object to point to.*
+
 **If they follow up…**
 
 - **Q:** why check the result of a pointer `dynamic_cast`? **A:** a mismatch returns `nullptr`, so only dereference the result after checking it.
@@ -148,6 +177,8 @@ int main() {
 - **Q:** what if `value` were declared `const int`? **A:** the `const_cast` could still compile, but writing through its result would be UB.
 
 ### keywords with more than one meaning
+
+`Counter(2)` deliberately constructs a counter. `Counter counter = 2;` looks like it assigns a number, so the example rejects that implicit conversion. The other keywords in this card also make particular promises about how code can be used.
 
 1. **`inline`** — an exception to the one-definition rule (ODR): a function or variable can have matching definitions in multiple translation units under the ODR's conditions. The compiler may inline calls with or without this specifier.
 2. **`static`** — four meanings: namespace scope (internal linkage), function scope (persistent local, with dynamic initialization on first execution of the declaration), static data member (shared by instances), static member function (no `this`).
@@ -179,6 +210,8 @@ int main() {
 
 **Cost / pitfall:** protect shared mutable state with atomics or a mutex. `volatile` does not make a shared flag safe to read while another thread writes it.
 
+**Check:** why can `read()` increment `hits` on a const counter? → *The `mutable` declaration allows writes to that one member; `value` still can't be changed through the const object.*
+
 **If they follow up…**
 
 - **Q:** what are the four meanings of `static`? **A:** namespace-scope internal linkage; function-local static storage (initialized once, thread-safely since C++11); a static data member (one per class); a static member function (no `this`). None of them means "fast".
@@ -209,6 +242,8 @@ int main() {
 
 **Cost / pitfall:** invalidation itself is safe. The bug is using an iterator after it has been invalidated. A clean compile or a passing Debug run cannot prove these bugs are absent.
 
+**Check:** why take `first` after calling `push_back`? → *If the append replaces the buffer, `first` will refer to the current buffer rather than the old one.*
+
 **If they follow up…**
 
 - **Q:** what can help you find these bugs? **A:** AddressSanitizer can catch many out-of-bounds and use-after-free accesses; ThreadSanitizer detects data races. UndefinedBehaviorSanitizer checks selected UB cases, and Valgrind's Memcheck can flag uses of uninitialized values.
@@ -216,6 +251,8 @@ int main() {
 - **Q:** can compiler warnings catch every case? **A:** no. MSVC can diagnose a direct uninitialized read with C4700, but a stale iterator may compile without a warning.
 
 ### the rule of five
+
+If a class owns a dynamic allocation, an ordinary member-by-member copy of a raw pointer can make two objects think they own the same allocation. Decide whether copying should duplicate the resource, share it, or be disallowed.
 
 1. The **rule of five** concerns the destructor, copy constructor and assignment, and move constructor and assignment. When you define one for a resource-owning class, consider what each of the other four should do.
 2. A user-declared destructor suppresses the implicit move constructor and move assignment. It does not by itself delete the copy operations.
@@ -238,6 +275,8 @@ int main() {
 
 **Cost / pitfall:** an implicit copy of a raw owning pointer copies only the address. If both objects then delete that address, the second deletion is undefined behavior.
 
+**Check:** why can `Owner` move without defining a move constructor? → *Its member already knows how to transfer ownership, so the compiler-generated move uses that member's move operation.*
+
 **If they follow up…**
 
 - **Q:** what exactly does declaring a destructor suppress? **A:** the implicit move operations. Copy operations can still be generated when the members permit it, though relying on implicit copy definitions alongside a user-declared destructor is deprecated.
@@ -246,7 +285,9 @@ int main() {
 
 ### move semantics & perfect forwarding
 
-1. `std::move(x)` is defined as `static_cast<T&&>(x)`. It moves nothing — it re-casts the lvalue `x` to an xvalue so overload resolution may pick a move ctor/assign.
+Copying a large collection duplicates its values. Moving can hand off its existing storage when the source is no longer needed. A generic wrapper has a different problem: it should preserve the caller's choice of passing an lvalue or rvalue.
+
+1. `std::move(x)` from `<utility>` casts `x` to an rvalue reference to its underlying type. The cast itself transfers no resource; it enables an overload that may do so.
 2. A move constructor may transfer resources. Standard-library objects are generally left valid but unspecified unless documented otherwise: operations without preconditions are still safe.
 3. **Why `noexcept` matters:** during vector reallocation, a non-throwing move is safe to use. When move can throw and copying is available, copying can preserve the original elements if construction fails.
 4. In a template, `T&&` with deduced `T` is a **forwarding reference**; `std::forward<T>(a)` reproduces `a`'s original value category — that is perfect forwarding.
@@ -268,7 +309,7 @@ int main() {
 }
 ```
 
-**Cost / pitfall:** `std::move` never moves — it only casts. Moving from a value you still use leaves it in a valid-but-unspecified state.
+**Check:** why use `std::forward<T>(arg)` instead of `arg` alone? → *The parameter name is an lvalue inside the wrapper. Forwarding restores rvalue binding for `wrap(42)` while preserving lvalue binding for `wrap(value)`.*
 
 **If they follow up…**
 
@@ -278,44 +319,64 @@ int main() {
 
 ### templates & two-phase lookup
 
-1. A template is compiled once per **instantiation** actually used, not per declaration.
-2. **Phase 1 (definition):** non-dependent names are looked up now — anything that doesn't mention `T` must exist at the definition.
-3. **Phase 2 (instantiation):** dependent names (those mentioning `T`) are resolved only when the template is instantiated with concrete arguments.
-4. That split is why the syntax below is required: `p.template get<int>()` tells the parser `get` is a template name, and a trailing return type is needed because `T` isn't known at the definition.
+Suppose a helper can read any object with a `get<int>()` method and then add an offset. When the compiler first reads the helper, it already knows what `offset` means, but it doesn't know which object will supply `get`.
+
+1. **At definition:** the compiler finds `offset()` immediately. Its meaning doesn't depend on `T`.
+2. `source` has type `T`, so the member name `get` is **dependent**. The keyword after the dot in `source.template get<int>()` tells the parser that `<int>` is a template argument, rather than the start of a comparison.
+3. **At instantiation:** `read(Reading{})` supplies `T = Reading`. The compiler can now find and check `Reading::get<int>()`.
 
 ```cpp
-t.x                       // ok: dependent
-p.template get<int>();   // 'template' disambiguator
-auto f()->decltype(auto);// trailing return type
+constexpr int offset() { return 2; }
+
+struct Reading {
+    template<class Number>
+    constexpr Number get() const { return Number{40}; }
+};
+
+template<class T>
+constexpr int read(const T& source) {
+    return offset() + source.template get<int>();
+}
+
+int main() {
+    static_assert(read(Reading{}) == 42);
+}
 ```
 
-**Cost / pitfall:** errors surface deep inside instantiation — walls of template noise. That pain is exactly what concepts (Part 4) remove.
+**Check:** which problem can the compiler diagnose without a call to `read`: a missing declaration of `offset`, or a `Reading` with no `get`? → *The missing `offset`; finding the dependent member requires the chosen `T`.*
 
 **If they follow up…**
 
-- **Q:** why is `p.template get<int>()` spelled that way? **A:** the parser reads `<` as less-than unless told otherwise; `template` after `p.` declares `get` a template-id so `<int>` parses as template arguments.
-- **Q:** why do dependent return types need a trailing return type? **A:** at the definition point the return type mentions `T` and cannot be written before the parameter list is parsed; `-> decltype(auto)` or `-> T` defers it to instantiation.
-- **Q:** what is ADL and when does it bite? **A:** argument-dependent lookup adds the namespaces of class-type arguments to unqualified call lookup; it is why `operator<<` for your type is found — and why unqualified calls can resolve somewhere unexpected.
+- **Q:** must every dependent return type go at the end? **A:** no. `T` can be written before the function name. The trailing form is useful when the return type refers to parameter names that are declared later.
+- **Q:** what is argument-dependent lookup (ADL)? **A:** an unqualified function call can consider functions from namespaces associated with the argument types. A member call such as `source.get<int>()` uses member lookup instead.
 
 ### constexpr vs. consteval vs. constinit
 
-1. `constexpr`: the function/object **may** be evaluated at compile time; called with runtime arguments it simply runs at runtime.
-2. `consteval`: the function **must** be evaluated at compile time — a call with a runtime argument is a hard error, never a fallback.
-3. `constinit`: the **variable** is guaranteed initialized at compile time (static initialization, fixing the static-init-order fiasco) but the object may still be mutated later.
+Say the initial threshold is known at build time, but the program can tune it later. Separately, a calculation might need to work both for that known threshold and for a number read at runtime.
+
+1. `constexpr int twice(int n)` makes the function usable in a constant expression. In `static_assert` the result must be known at compile time; calling the same function on runtime input is also allowed.
+2. `consteval int reading_limit(int n)` is an **immediate function**. A direct call from ordinary code must produce a constant expression; it cannot use a number read at runtime.
+3. `constinit` requires **static initialization** for a variable with static or thread storage duration, so it doesn't have to wait for dynamic initialization. It doesn't make the variable `const`.
 
 ```cpp
-constexpr int f(){return 6*7;}   // may be runtime
-consteval  int g(){return 6*7;}  // must be compile-time
-constinit  int h = f();          // static-initialized
+constexpr int twice(int n) { return 2 * n; }
+consteval int reading_limit(int n) { return twice(n); }
+constinit int threshold = reading_limit(21);
+
+int main(int argc, char**) {
+    static_assert(twice(21) == 42);
+    ++threshold;
+    return threshold == 43 && twice(argc) >= 2 ? 0 : 1;
+}
 ```
 
-**Cost / pitfall:** a `consteval` call with a runtime argument is a hard error, not a fallback — pick it only when the value truly is fixed.
+**Check:** why can `++threshold` compile even though its initial value was computed at build time? → *`constinit` constrains initialization. Later writes are allowed because `threshold` isn't const.*
 
 **If they follow up…**
 
-- **Q:** can a `constexpr` function run at runtime? **A:** yes — `constexpr` is a *permission*, not a command: the function may be evaluated at compile time, but a call with runtime arguments simply executes normally.
-- **Q:** when is `constinit` the right tool? **A:** to fix the static initialization-order fiasco: a `constinit` variable is statically initialized before any dynamic initialization, so no other translation unit can observe it half-built — but it is *not* const and may be mutated afterwards.
-- **Q:** `constinit` vs `const`? **A:** `const` forbids mutation after initialization; `constinit` only guarantees the initialization happens at compile time. Orthogonal guarantees.
+- **Q:** does `constexpr` mean the same thing on a variable? **A:** a `constexpr` variable must have a constant initializer and is const. A `constexpr` function can also be called at runtime.
+- **Q:** what happens if you replace `twice(argc)` with `reading_limit(argc)`? **A:** it fails to compile because `argc` is runtime input and that call must be a constant expression.
+- **Q:** can `constinit` help with initialization across source files? **A:** yes, for a variable that can be statically initialized: its initialization no longer depends on the order of dynamic initializers.
 
 ---
 
@@ -325,10 +386,11 @@ _How the language describes objects: types, memory layout, and polymorphism._
 
 ### the object model
 
-1. The object model is the standard's **abstract machine**: for every object it states where the object's storage lives, its **dynamic type**, and its **lifetime** (the window from construction to destruction).
-2. Rule 1 — **lifetime:** reading storage through a pointer/reference to an object **outside its lifetime** is undefined behaviour — that's a dangling pointer/read.
-3. Rule 2 — **strict aliasing:** storage of type `double` may only be read through lvalues of compatible type (e.g. `double`, `const double`, `double&`) — reading it through a `float` lvalue is UB even though the bit pattern is the same.
-4. Why it matters: the **optimizer is entitled to assume these rules hold**, so UB code can pass Debug and misbehave in Release — "it ran" is not evidence.
+A pointer can still contain an address even when there is nothing safe to read there. The object model tells you what object occupies storage, when it exists, and how you may access it.
+
+1. **Storage** is memory for an object. **Lifetime** is the interval during which the object exists there. After `d` goes out of scope, reading it through an old pointer is a dangling access.
+2. While `d` is alive, `*pointer` accesses it as a `double`. A cast that produces a `float*` changes the pointer's type but doesn't turn the `double` object into a `float`; reading it that way violates the type-access rules.
+3. `std::bit_cast<To>(value)` from `<bit>` makes a separate value from a representation, with size and type requirements. The example turns an `unsigned char` containing `42` into a `std::byte`, without reading the original object through a different pointer type.
 
 ```cpp
 #include <bit>      // std::bit_cast copies the representation into a new value.
@@ -346,16 +408,20 @@ int main() {
 
 **Cost / pitfall:** the optimizer is entitled to assume the object model holds, so UB-compiling code can pass Debug and misbehave in Release (or vice versa) — "it ran" is not evidence.
 
+**Check:** would changing the pointer cast to a different pointer type convert the number? → *No. Use a numeric conversion such as `static_cast<float>(d)` to create a new floating-point value.*
+
 **If they follow up…**
 
 - **Q:** UB vs "unspecified behavior"? **A:** UB imposes no requirements. Unspecified behavior allows a choice among defined alternatives, such as which of two ordinary function arguments is evaluated first.
-- **Q:** which lvalues may legally read a `double`'s storage? **A:** lvalues of a compatible type (`double`, `const double`, `double&`, …) plus `char`/`unsigned char`/`std::byte`, which may alias anything. A `float` lvalue is NOT compatible.
+- **Q:** can you inspect the representation of a `double` without treating it as another number? **A:** yes. `char`, `unsigned char`, and `std::byte` may access object representations.
 - **Q:** why does the optimizer get to assume strict aliasing? **A:** because then it may keep values in registers and skip reloads between accesses — code that violates aliasing breaks that assumption, which is exactly why Debug passes and Release breaks.
-- **Q:** how does `std::bit_cast` differ from `reinterpret_cast`? **A:** `bit_cast` copies the bit pattern as a *value* into a same-size trivially-copyable target — no pointer, no aliasing involved, fully defined; `reinterpret_cast` reinterprets the storage through a pointer and is UB where aliasing rules forbid it.
+- **Q:** how does `std::bit_cast` differ from a pointer cast? **A:** `bit_cast` produces a separate value; the source and destination types must be trivially copyable and the same size, and the representation must support the result. Casting a pointer doesn't create a new object at its address.
 
 ### virtual functions & the vtable
 
-1. A `virtual` call through a base reference or pointer selects the final override for the object's dynamic type.
+If a drawing tool holds a reference to a generic shape, `sides()` should still give `3` for a triangle. The reference type tells you which operations are available; the actual shape decides which implementation runs.
+
+1. In `const Base& shape = triangle`, the reference is declared as `Base`, but the object's **dynamic type** is `Triangle`. `virtual` makes `shape.sides()` call `Triangle::sides()`.
 2. A typical implementation stores the targets in a **vtable** and keeps a hidden **vptr** in the object. C++ specifies the dispatch behavior; the table and pointer are implementation details.
 3. For ordinary `delete` through a base pointer that points to a derived object, the base needs a **virtual destructor**. Otherwise the behavior is undefined.
 
@@ -377,6 +443,8 @@ int main() {
 
 **Cost / pitfall:** the pointer can increase object size, and dispatch can require an indirect call. A compiler that knows the target can call it directly or inline it.
 
+**Check:** what would `shape.sides()` return if the base `sides()` were not virtual and `override` were removed? → *`0`. The call would choose the base function using the reference's declared type.*
+
 **If they follow up…**
 
 - **Q:** can the pointer size tell you the exact cost? **A:** no. Layout is implementation-dependent, and a virtual call may be devirtualized.
@@ -385,43 +453,67 @@ int main() {
 
 ### CRTP & static polymorphism
 
-1. The **pattern**: the derived class passes itself to its own base — `struct D : Base<D>`.
-2. Inside `Base`, methods `static_cast<D*>(this)` to reach the derived's implementations, so the base's code runs with **static** knowledge of the derived type.
-3. Result: no vtable, no vptr, no indirect call — the "virtual" call is **resolved at compile time**. Ideal for mixins and static interfaces.
+You want several types to share a `show()` operation, but each type supplies its own reading. If the concrete type is already known to the caller, the shared code can call that type directly.
+
+1. In the **curiously recurring template pattern (CRTP)**, `Sensor` derives from `Display<Sensor>`. The argument to the base-class template is the derived type itself.
+2. Inside `Display<Derived>`, `this` is a pointer to the base subobject. `static_cast<const Derived&>(*this)` names the enclosing derived object as long as this base belongs to a `Derived`.
+3. `show()` calls that object's `reading()` directly. The compiler chooses the member using the template argument; no virtual dispatch is needed for this call.
 
 ```cpp
-template<class D>
-struct Base { void iface(){ static_cast<D*>(this)->impl(); } };
-struct D : Base<D> { void impl(); };
+template<class Derived>
+struct Display {
+    constexpr int show() const {
+        return static_cast<const Derived&>(*this).reading();
+    }
+};
+
+struct Sensor : Display<Sensor> {
+    constexpr int reading() const { return 42; }
+};
+
+int main() {
+    static_assert(Sensor{}.show() == 42);
+}
 ```
 
-**Cost / pitfall:** the base can't be stored polymorphically — you lose runtime heterogeneity, and the template is heavier to compile.
+**Check:** could `Display<Sensor>` and `Display<OtherSensor>` serve as one common base type for a container? → *No. They are different instantiations. Use a common virtual base or a type-erased wrapper if you need one runtime type.*
 
 **If they follow up…**
 
-- **Q:** why is CRTP called "static polymorphism"? **A:** the "virtual" call is resolved by `static_cast<D*>(this)` at compile time — no vptr, no vtable, no indirect call; the base knows the derived type from the template argument.
-- **Q:** what breaks if a derived class forgets `: Base<D>`? **A:** the `static_cast<D*>(this)` inside `Base` is invalid (D is not derived from Base) — a confusing error deep in the template, the classic CRTP footgun.
-- **Q:** when do you pick CRTP over virtual functions? **A:** CRTP for mixins, hooks, and zero-overhead interfaces where the type set is known at compile time; virtual when you need runtime heterogeneity (a container of mixed types).
+- **Q:** can you safely call `Display<Sensor>{}.show()`? **A:** no. The cast assumes it is operating on the base subobject of a real `Sensor`; a standalone `Display<Sensor>` is not one.
+- **Q:** when is this pattern useful? **A:** when the base supplies common behavior using operations furnished by the derived type, with no need for a single common runtime base.
 
 ### type erasure
 
-1. **The problem it solves:** store many different concrete types in one container and call a common interface on each — without a virtual base class.
-2. **The mechanism:** allocate a storage buffer big enough for the concrete type; construct it there via placement new; keep a small vtable of function pointers that operate on that buffer. The **concrete type** is known to the buffer, invisible to the holder.
-3. **The standard's versions:** `std::function` (erase callable types) and `std::any` (erase any copyable value, recover with `any_cast`).
+One source measures a reading; another returns a fallback value. They may be different C++ types, but the caller should only need to know how to ask for an `int`.
+
+1. `std::function<int()>` from `<functional>` stores a callable that takes no arguments and returns an `int`-compatible result. The caller sees that signature instead of the callable's concrete type.
+2. The wrapper still knows how to invoke and destroy what it holds. A typical implementation saves operations for the stored type when it constructs the wrapper.
+3. `std::any` from `<any>` takes the idea in a different direction: it can store a copyable value, but you need `std::any_cast<T>` to recover the value as its actual stored type.
 
 ```cpp
-std::function<int()> f = []{ return 42; };
-std::any a = 3.14;              // type stored, erased
-int v = any_cast<int>(a);       // must match
+#include <any>         // std::any, std::any_cast
+#include <functional>  // std::function
+
+int fallback() { return 40; }
+
+int main() {
+    const int measured = 42;
+    std::function<int()> read = [measured] { return measured; };
+    std::any saved = read();
+    read = fallback;
+    const int* first = std::any_cast<int>(&saved);
+    return first && *first == 42 && read() == 40 ? 0 : 1;
+}
 ```
 
-**Cost / pitfall:** costs an allocation + an indirect call, and a wrong `any_cast` throws (or returns null) at runtime, not compile time.
+**Check:** why can `read()` still be called the same way after `read = fallback`? → *Both targets support the signature `int()`. The wrapper changes which target it invokes.*
 
 **If they follow up…**
 
-- **Q:** type erasure vs inheritance-based polymorphism? **A:** inheritance needs a shared base known at compile time and couples interface to hierarchy; type erasure stores the concrete type in a buffer behind function pointers — no shared base, the interface is independent of the stored types.
-- **Q:** why does `std::function` sometimes allocate? **A:** its storage must hold a callable of arbitrary size; large callables heap-allocate. (Implementations often add a small-buffer optimization, but the standard does not require one.)
-- **Q:** `std::any` vs `std::variant`? **A:** `any`: open set, runtime type check via `any_cast`, throws on mismatch. `variant`: closed set known at compile time, type-safe `visit`, no exceptions — prefer `variant` when the type set is finite.
+- **Q:** does a type-erased call always allocate? **A:** no. A wrapper can store some targets internally. The invocation may still need an indirect call.
+- **Q:** what if `saved` contains a `double` and you ask for `int`? **A:** `any_cast<int>(&saved)` returns null; the value form `any_cast<int>(saved)` throws `std::bad_any_cast`. Neither converts the `double`.
+- **Q:** when would you prefer `std::variant`? **A:** when you can list all allowed alternatives in advance. With `std::any`, the set of possible stored types is open.
 
 ---
 
@@ -431,77 +523,118 @@ _The containers, algorithms, and smart pointers you should reach for by default.
 
 ### containers & complexity
 
-1. **Pick by the operation you need.** `vector`: O(1) random access via `v[i]`, amortised-O(1) `push_back` (reallocates and copies/moves when capacity runs out).
-2. `map`/`set`: red-black trees, O(log n) insert/find, and elements stay **sorted** by the comparator.
-3. `unordered_map`: hash table, O(1) *average* lookup (worst case O(n) with adversarial keys), no ordering — references stay valid across a rehash, **iterators do not**.
+Do you ask for the third reading, for yesterday's reading by ID, or for all readings in ID order? Choose a container based on the question you ask most often.
+
+1. `std::vector<int>` from `<vector>` stores readings contiguously. Indexing by position takes constant time, written O(1). Appending is also constant time on average across a sequence of appends, even though some appends grow and relocate the buffer.
+2. `std::map<int, int>` from `<map>` associates a key with a value and visits entries in key order. Looking up a key takes logarithmic time, O(log n), where `n` is the number of entries.
+3. `std::unordered_map<int, int>` from `<unordered_map>` also looks up a key, using its hash to choose a bucket. Lookup is O(1) on average but can be O(n) if many keys collide; iteration has no sorted order.
 
 ```cpp
-std::vector<int> v;    // v[i]  O(1)
-std::unordered_map<K,V> m;  // m[k] O(1) avg
-std::map<K,V> ord;    // ord[k] O(log n), sorted
+#include <map>
+#include <unordered_map>
+#include <vector>
+
+int main() {
+    const std::vector<int> readings{42, 39};
+    const std::map<int, int> sorted{{7, 42}, {3, 39}};
+    const std::unordered_map<int, int> by_id{{7, 42}, {3, 39}};
+    return readings[0] == 42 && sorted.begin()->first == 3
+        && by_id.at(7) == 42 ? 0 : 1;
+}
 ```
 
-**Cost / pitfall:** `std::vector<bool>` is a specialization commonly packed into bits. Its element access may give you a proxy rather than a `bool&`. Hash-table lookup can degrade to O(n).
+**Check:** which container makes `begin()->first` reliably return the smallest key? → *The map; the unordered map does not sort its keys.*
 
 **If they follow up…**
 
 - **Q:** why is `push_back` amortised-O(1) but not worst-case-O(1)? **A:** growing reallocates and move/copies every element — that one operation is O(n), but it happens geometrically less often, so the average cost per push is O(1); a single push can still be O(n).
-- **Q:** when does `unordered_map` degrade to O(n)? **A:** worst case — all keys collide into one bucket (adversarial or poor hash), or repeated rehashing as it grows; `std::hash` is not designed to be collision-resistant.
+- **Q:** why use `at(7)` for the lookup? **A:** `at` accesses an existing value or throws when the key is missing. `operator[]` on a mutable map can insert a missing key.
 - **Q:** why does `vector` invalidate iterators on `push_back` but `unordered_map` keeps references valid across a rehash? **A:** vector moves elements into a new buffer, so every reference/iterator into the old buffer dangles; unordered_map keeps nodes (each element separately allocated), so references stay valid — only iterators (bucket order) change.
+- **Q:** does `std::vector<bool>` give you a `bool&`? **A:** no. This specialization can pack values into bits and use a proxy object that reads or writes an individual bit.
 
 ### smart pointers
 
-1. **Make ownership explicit.** `unique_ptr<T>` owns `*p` exclusively; it's **move-only** (copying is deleted) and is a single raw pointer at runtime — same size and speed as `T*`.
-2. `shared_ptr<T>` owns `*p` with a **shared refcount**; the last owner to die destroys the object. The count is **atomic**, so every copy/destroy is a real memory operation.
-3. `weak_ptr<T>` observes without owning; `lock()` returns a `shared_ptr` only if the object is still alive — the standard way to break `shared_ptr` cycles (otherwise both counts stay ≥ 1 and the memory leaks).
+Before passing a pointer around, decide who is responsible for deleting its object. Ownership can stay with one caller, be shared, or be absent from a pointer that merely observes.
+
+1. `<memory>` provides `std::make_unique<T>(...)`, which creates an object with one `std::unique_ptr<T>` owner. Moving the owner transfers that responsibility.
+2. A `std::shared_ptr<T>` shares responsibility through a **control block**. Copying the pointer adds an owner, and the last owner to release it destroys the object.
+3. A `std::weak_ptr<T>` is an observer. `lock()` tries to acquire a shared owner: it succeeds while the object still has an owner and returns an empty pointer once ownership expires.
 
 ```cpp
-auto p = std::make_unique<Widget>();  // owns, move-only
-std::shared_ptr<Widget> s = std::move(p);  // now shared
-std::weak_ptr<Widget> w = s;            // observe, no own
+#include <memory>   // make_unique, shared_ptr, weak_ptr
+#include <utility>  // std::move lets the shared_ptr constructor take ownership.
+
+int main() {
+    auto only = std::make_unique<int>(42);
+    std::shared_ptr<int> owner = std::move(only);
+    std::weak_ptr<int> watch = owner;
+    const bool could_read = watch.lock() == owner;
+    owner.reset();
+    return !only && could_read && !watch.lock() ? 0 : 1;
+}
 ```
 
-**Cost / pitfall:** `shared_ptr`'s refcount is **atomic** — real cost. Cyclic `shared_ptr`s leak; break them with `weak_ptr`.
+**Check:** why is the second `lock()` empty even though `watch` still exists? → *The observer keeps no ownership. `reset()` removed the last owner.*
 
 **If they follow up…**
 
-- **Q:** what is `shared_ptr`'s overhead over `unique_ptr`? **A:** an atomic refcount pair (the control block) — every copy/destroy is a locked read-modify-write; `make_shared` fuses the allocations, but the control block keeps the object alive as long as any `weak_ptr` exists.
-- **Q:** `make_shared` vs `shared_ptr(new T)`? **A:** `make_shared` allocates control block + object in one allocation (exception-safe, memory-tight); `shared_ptr(new T)` does two allocations and can leak if an exception fires between `new` and the ownership transfer.
-- **Q:** when does `weak_ptr::lock()` fail? **A:** when `use_count` has hit 0 (object already destroyed) — `lock()` returns an empty `shared_ptr`; there is a race window between `use_count()==0` and `lock()`, so always `lock()`, never check `use_count`.
+- **Q:** what if two objects each hold a `shared_ptr` to the other? **A:** their ownership counts may never reach zero. Make a non-owning relationship, such as a back-reference, a `weak_ptr`.
+- **Q:** can a weak observer keep memory allocated? **A:** it can keep the control block alive. When `std::make_shared<T>` combines the object and control block in one allocation, that allocation can stay reserved even after the object's destructor runs.
+- **Q:** does sharing ownership make writes to the pointed-to value thread-safe? **A:** no. The ownership bookkeeping and accesses to the object are separate.
 
 ### algorithms over loops
 
-1. **Use `<algorithm>` / `<ranges>` over hand-rolled loops**: they're tested, express the intent ("sort", "find"), and compose in pipelines.
-2. **Know stability:** `std::sort` may reorder equal elements; `std::stable_sort` preserves their relative order (costs memory).
-3. **Iterator categories matter:** algorithms require a valid range of the right category; after a `vector` grows, every iterator into it is invalidated — using one is UB, not a graceful error.
+Two sensors report `42`. You want readings sorted by value, but tied reports should stay in arrival order. A sorting algorithm can express that requirement.
+
+1. An **iterator** is a position in a sequence. `begin()` and `end()` give a half-open range: the first position is included and the end position is past the last element.
+2. The comparison function returns `true` when its first argument should precede the second. Here it only looks at the value, so the two reports of `42` compare as equivalent.
+3. `std::stable_sort` from `<algorithm>` preserves the arrival order of equivalent readings. `std::sort` also sorts by value but gives no guarantee about the order of ties.
 
 ```cpp
-std::sort(v.begin(), v.end());
-std::stable_sort(v.begin(), v.end());
-auto ev = v | std::views::filter(is_even);  // lazy
+#include <algorithm>  // std::stable_sort
+#include <array>      // std::array<T, N>, a fixed-size sequence
+
+struct Reading { int value; char sensor; };
+
+int main() {
+    std::array<Reading, 3> data{{{42, 'B'}, {39, 'C'}, {42, 'A'}}};
+    std::stable_sort(data.begin(), data.end(), [](Reading left, Reading right) {
+        return left.value < right.value;
+    });
+    return data[0].sensor == 'C' && data[1].sensor == 'B'
+        && data[2].sensor == 'A' ? 0 : 1;
+}
 ```
 
-**Cost / pitfall:** algorithms demand valid iterator ranges — an invalidated iterator (e.g. after `push_back`) is UB, not a graceful error.
+**Check:** what does stability guarantee about `B` and `A`? → *`B` stays before `A` because they have equal values and `B` arrived first.*
 
 **If they follow up…**
 
-- **Q:** what iterator-category requirements do the algorithms impose? **A:** `std::sort` needs random-access iterators; `std::stable_sort` needs bidirectional; `std::find`/`for_each` only need input iterators.
-- **Q:** why `std::sort` over `qsort`? **A:** type-safe, comparator-aware, no `void*` casts, no per-comparison function-pointer callback (a template comparator inlines), and no UB-prone C interface.
-- **Q:** what does "amortised" NOT cover for `vector`? **A:** middle `insert`/`erase` are worst-case-O(n) (they shift elements) with no amortisation — only `push_back` amortises, because growth is geometric.
+- **Q:** can sorting use a linked list's iterators? **A:** `std::sort` and `std::stable_sort` both need random-access iterators, which can jump directly to an offset. `std::list` provides its own `sort()` instead.
+- **Q:** can you pass old vector iterators after a reallocation? **A:** no. Obtain new iterators from the current buffer before calling an algorithm.
 
 ### string_view & span
 
-1. Both are **non-owning windows** over memory that exists elsewhere — just a **(pointer, length)** pair. Passing one by value is as cheap as passing two words: no allocation, no copy of the data.
-2. `std::string_view` is a window over characters; `std::span<T>` is a window over a contiguous sequence of `T` — the same idea for arbitrary containers.
-3. The catch: **the view does not extend any lifetime.** A `string_view` built from a temporary `std::string` dangles the moment the temporary dies — the classic dangling read.
+If a function only needs to examine a few readings, copying the collection is unnecessary. Give it a window over the existing storage and make sure the owner stays alive.
+
+1. `std::string_view` from `<string_view>` describes a sequence of characters. A string literal can back a view for the whole program; a local string generally cannot.
+2. `std::span<const int>` from `<span>` describes a contiguous sequence of integers that this view can't modify. It can refer to an array or a vector without copying the elements.
+3. Copying either view copies its description, not the data. The owner still decides the storage lifetime, so resizing an owning vector can invalidate a span into it.
 
 ```cpp
-void log(std::string_view s);   // no copy
-std::span<int> sp(v);           // window over v
-log("literal");                 // view into rodata
+#include <span>
+#include <string_view>
+
+int main() {
+    const std::string_view field = "reading";
+    int readings[] = {39, 42};
+    const std::span<const int> window{readings};
+    readings[0] = 41;
+    return field.size() == 7 && window[0] == 41 ? 0 : 1;
+}
 ```
 
-**Cost / pitfall:** a view **must not outlive** its source — a `string_view` to a dead temporary is the classic dangling read.
+**Check:** why does `window[0]` change even though the span is read-only? → *It accesses the array's actual element. The array owner can still update it.*
 
 **If they follow up…**
 
@@ -517,169 +650,256 @@ _The chapter-specific machinery — each one gets its own chapter below._
 
 ### concepts
 
-1. A concept is a **named compile-time predicate** over a template parameter — e.g. `concept Addable = requires(T a, T b){ a + b; };` says "T supports `a + b`".
-2. Write `template<Addable T>` and the compiler checks every **instantiation** against the contract; a failing argument produces a readable error *at the call site*, naming the constraint that failed.
-3. That replaces **SFINAE**: instead of a substitution failing silently inside overload resolution, you get one clear diagnostic — and the constraint is documentation too.
+A generic `sum` should accept values you can add. Without a constraint, the compiler may only discover the problem when it tries to compile the function body for an unsuitable type.
+
+1. A **concept** gives a name to a compile-time test on a type. `Addable<T>` checks whether `a + b` can be formed with two expressions of type `T`.
+2. In `requires(T a, T b) { a + b; }`, `a` and `b` are placeholders. The compiler checks the expression for validity; it doesn't create the objects or run an addition.
+3. `template<Addable T>` applies that test while choosing a function. If the test fails, that overload is not a candidate.
 
 ```cpp
 template<class T>
-concept Addable = requires(T a, T b){ a + b; };
-template<Addable T> T sum(T a, T b){ return a+b; }
+concept Addable = requires(T a, T b) { a + b; };
+
+template<Addable T>
+constexpr auto sum(T a, T b) { return a + b; }
+
+struct ReadingId { int value; };
+
+int main() {
+    static_assert(Addable<int> && !Addable<ReadingId>);
+    static_assert(sum(40, 2) == 42);
+}
 ```
 
-**Cost / pitfall:** over-constraining rejects valid uses; a concept that's too loose hides errors until deep inside an instantiation anyway.
+**Check:** does `ReadingId` pass just because its member `value` is an `int`? → *No. The test asks whether two whole `ReadingId` objects can be added; the struct doesn't define that operation.*
 
 **If they follow up…**
 
-- **Q:** concepts vs SFINAE? **A:** SFINAE silently removes overloads on substitution failure — the error surfaces elsewhere or the call just disappears; a concept checks the constraint and gives one clear diagnostic at the call site, and concepts are first-class (nameable, combinable, usable in abbreviated template parameters).
-- **Q:** `template<Addable T>` vs `template<class T> requires Addable<T>`? **A:** same meaning; the requires-clause form is preferred when you stack several constraints or overload on the same template name.
-- **Q:** can you constrain a member function? **A:** yes — a requires-clause on the member; C++23 adds concept-deduction-this for explicit object parameters, letting the member's own type be constrained by a concept.
+- **Q:** how does this compare with SFINAE? **A:** substitution failure is not an error (SFINAE) can also drop unsuitable overloads. A named constraint states the requirement directly and can make a failure easier to diagnose.
+- **Q:** does this concept guarantee the result is also `T`? **A:** no. It only tests the expression. That's why the example lets `auto` deduce the result type.
 
 ### std::ranges
 
-1. A **range** is anything with `begin()`/`end()`; a **view** is a range over another range (e.g. `filter`).
-2. **Views are lazy:** `v | views::filter(f)` constructs a wrapper and runs **nothing** — the pipeline describes work, and only consuming the range (a loop, `ranges::to`) pulls elements through the adapters.
-3. `ranges::to<Container>` materialises the result into a real container; `to<std::vector>` copies the pipeline into a vector.
+To report readings above 40, you could build a second collection of matches. A range pipeline lets you describe the selection and only find matches as the caller asks for them.
+
+1. A **range** gives you a start and an end. The `readings` array is the source range; the `|` passes it to an adaptor from `<ranges>`.
+2. `std::views::filter(predicate)` wraps the source. The predicate is the function that answers “keep this reading?” When the loop begins, the filter skips `39`, yields `42`, skips `40`, and yields `45`.
+3. `std::ranges::to<std::vector>()` is a C++23 way to collect the view into an owning container when you do want to keep the results.
 
 ```cpp
-auto sq = v | views::filter(is_even)
-                | views::transform([](int x){return x*x;})
-                | views::take(3);   // nothing runs yet
-auto out = sq | ranges::to<std::vector>;
+#include <ranges>  // std::views::filter
+
+int main() {
+    const int readings[]{39, 42, 40, 45};
+    auto hot = readings | std::views::filter([](int n) { return n > 40; });
+    int total = 0;
+    for (int value : hot) total += value;
+    return total == 87 ? 0 : 1;
+}
 ```
 
-**Cost / pitfall:** views are **non-owning** — a view over a dead container dangles; and lazy chains can hide O(n) work you didn't expect to run.
+**Check:** does constructing `hot` create a new array containing `42` and `45`? → *No. The filter finds those values while traversing the original array.*
 
 **If they follow up…**
 
-- **Q:** difference between a range and a view? **A:** a range is anything with `begin()`/`end()` (owning or not); a view is a lightweight, non-owning range adaptor — the set of ranges that satisfy the `view` concept.
-- **Q:** why are views lazy? **A:** each adaptor constructs a wrapper object and elements flow through it on demand — no intermediate container is built, so composing adapters is zero-cost until you consume the range.
-- **Q:** what does `ranges::to` do that a vector constructor doesn't? **A:** it materialises any range into a container through the generic container API; the pipe form `ranges::to<std::vector>()` (C++23) inserts the whole pipeline's elements in one call.
+- **Q:** are all views non-owning? **A:** no. This one refers to `readings`, but views such as `std::ranges::owning_view` hold their source.
+- **Q:** is asking for the first match always cheap? **A:** no. The filter may have to examine every source element, especially if none match.
 
 ### coroutines
 
-1. A function containing `co_yield`/`co_await`/`co_return` is a **coroutine**: the compiler rewrites it into a **state machine** plus a heap-allocated **frame** holding its locals and the suspended point.
-2. `co_yield i` **suspends** the coroutine — control returns to the caller with `i` handed out; a later `resume()` continues exactly where it left off, locals intact.
-3. That's all generators (`std::generator`), async tasks, and cooperative schedulers are built on.
+A caller wants one reading now and might ask for more later. A coroutine can pause in the middle of its body, give the caller a value, then continue from that same spot.
+
+1. `std::generator<int>` from `<generator>` is a C++23 sequence whose values are produced on demand. Calling `readings()` creates the generator; iteration starts the body.
+2. The first `co_yield` supplies `sample` (40) and pauses. Moving to the next element resumes just after that yield, increments `sample`, and delivers 41.
+3. The coroutine **frame** is the state that survives a pause, including the resume point and locals needed afterward. A generator owns its coroutine state and cleans it up when destroyed.
 
 ```cpp
-std::generator<int> seq(){
-  for(int i=0;;++i) co_yield i;   // suspend, resume
+#include <generator>
+
+std::generator<int> readings() {
+    int sample = 40;
+    co_yield sample;
+    ++sample;
+    co_yield sample;
 }
-for(int x : seq()) { /* pulled lazily */ }
+
+int main() {
+    auto source = readings();
+    auto it = source.begin();
+    if (*it != 40) return 1;
+    ++it;
+    return *it == 41 ? 0 : 1;
+}
 ```
 
-**Cost / pitfall:** each coroutine allocates a frame; awaitables and symmetric transfer are subtle, and a forgotten `co_await`/`resume` silently does nothing.
+**Check:** if the consumer stops after `40`, does `++sample` run? → *No. The coroutine is paused at the first yield and will only reach the increment if resumed.*
 
 **If they follow up…**
 
-- **Q:** what lives in a coroutine frame? **A:** the locals, parameters, the suspension point, the awaitable's state, and the promise object — heap-allocated via `operator new` (customisable), with its lifetime managed by the handle.
-- **Q:** `co_await` vs `co_yield`? **A:** `co_await` suspends until an awaited operation completes and receives a value (via the awaitable's `await_ready`/`await_suspend`/`await_resume`); `co_yield` hands a value to the caller and suspends — what generators use via the promise's `yield_value`.
-- **Q:** why does a coroutine need a promise object? **A:** the promise type customises the frame's behaviour — `initial_suspend`, `final_suspend`, `return_value`, `yield_value`, `await_transform` — the framework hooks that turn the raw state machine into a generator or task.
+- **Q:** does a coroutine automatically start a background thread? **A:** no. This generator runs on the thread advancing its iterator. A scheduler can arrange other execution for a task; coroutine syntax alone doesn't do it.
+- **Q:** how does `co_await` differ from this `co_yield`? **A:** `co_await` asks an awaitable object whether to pause and how to resume; it may be ready immediately. This generator's `co_yield` hands a sample to its consumer and pauses.
+- **Q:** does every frame require a heap allocation? **A:** no. A compiler can omit the allocation when it can safely place the coroutine state in its caller.
 
 ### consteval
 
-1. A `consteval` function **must** be evaluated at compile time; a call with a runtime argument is a hard error — there is no runtime fallback (contrast `constexpr`, which may run either way).
-2. So the binary contains the **result**, not the code that computed it — the mechanism behind compile-time DSLs, parsers, and lookup tables.
+A configuration written into the program can be checked before the program ever runs. Here a positive compile-time threshold is allowed; a negative one is rejected at the call.
+
+1. `consteval` makes `checked_threshold` an immediate function. Its direct calls in ordinary code must be evaluated as constant expressions.
+2. `checked_threshold(40)` returns normally and gives a usable constant. If you substitute `-1`, the call reaches `throw`, which makes this constant evaluation fail.
+3. For a value typed by a user at runtime, use a runtime check instead. Chapter 04 applies the same idea to parsing a configuration string known during the build.
 
 ```cpp
-consteval int square(int x){ return x*x; }
-constexpr int y = square(7);   // computed at compile time
-// square(runtimeVal) -> hard compile error
+consteval int checked_threshold(int value) {
+    if (value <= 0) throw "threshold must be positive";
+    return value;
+}
+
+int main() {
+    constexpr int threshold = checked_threshold(40);
+    static_assert(threshold == 40);
+    // checked_threshold(-1);  // Uncomment to see the compile-time rejection.
+}
 ```
 
-**Cost / pitfall:** heavy compile-time work bloats build time and can blow constexpr recursion/evaluation limits — you pay in the compiler, not the binary.
+**Check:** could a runtime `try`/`catch` recover from the commented-out call? → *No. The program fails to compile because the call can't produce a constant expression.*
 
 **If they follow up…**
 
-- **Q:** `constexpr` vs `consteval`? **A:** `constexpr` = allowed at compile time but may also run at runtime; `consteval` = must be a constant expression, a runtime argument is a hard error.
-- **Q:** what does `consteval` guarantee that `constexpr` doesn't? **A:** that every call IS evaluated at compile time — so you can build compile-time DSLs, parsers, and lookup tables where a runtime fallback would be dangerous or meaningless.
-- **Q:** what limits compile-time evaluation? **A:** recursion depth and evaluation step counts (e.g. MSVC's `/constexpr:depth`, `/constexpr:steps`); exceeding them is a hard error, tunable via compiler flags.
+- **Q:** can a `constexpr` function do the same validation? **A:** yes in a context that requires a constant expression, such as this initializer. `consteval` also requires constant evaluation at direct calls that would otherwise be allowed to run at runtime.
+- **Q:** what's the cost of validating a large configuration during compilation? **A:** it adds build work and may hit compiler limits on evaluation steps or recursion.
 
 ### std::expected&lt;T,E&gt;
 
-1. `std::expected<T,E>` is in **exactly one** state: it holds a `T` (checked via `has_value()`) or an `E` (`error()`) — never both, never neither.
-2. It replaces "return -1 on failure" and exceptions-for-expected-failures: the caller is **forced** to handle both states (check `if(!e)` before `*e`).
-3. Monadic helpers `and_then`/`map` chain operations without nested ifs.
+If a sensor reading can be negative, `-1` can't safely mean both “a real reading” and “failed.” The return value needs two distinguishable states.
+
+1. `std::expected<T, E>` from `<expected>` holds either a success value of type `T` or an error of type `E`. Here the two types are `int` and `ReadingError`.
+2. Returning `value` puts the result in its success state. Returning `std::unexpected(ReadingError::out_of_range)` puts it in its error state.
+3. Test `has_value()` before using `*result` for the reading. If the result holds an error, use `error()` to see why.
 
 ```cpp
-std::expected<int,Err> parse(s);
-if(!parse) handle(parse.error());
-auto mapped = parse.and_then(validate);  // chains
+#include <expected>  // std::expected, std::unexpected
+
+enum class ReadingError { out_of_range };
+
+std::expected<int, ReadingError> validate(int value) {
+    if (value < -60 || value > 70)
+        return std::unexpected(ReadingError::out_of_range);
+    return value;
+}
+
+int main() {
+    const auto cold = validate(-1);
+    const auto invalid = validate(100);
+    return cold.has_value() && *cold == -1 && !invalid.has_value()
+        && invalid.error() == ReadingError::out_of_range ? 0 : 1;
+}
 ```
 
-**Cost / pitfall:** calling `*e`/`e.value()` on an error throws `bad_expected_access` — you must check first, or it bites.
+**Check:** why are `-1` and `100` distinguishable? → *`-1` is stored as an integer success value. `100` produces a result in the error state with a named reason.*
 
 **If they follow up…**
 
-- **Q:** `expected` vs `optional`? **A:** `optional` = value or nothing; `expected` = value or a typed error `E` — the error carries information, forcing the caller to handle the *why*, not just the failure.
-- **Q:** `e.value()` vs `*e`? **A:** `value()` throws `bad_expected_access` in the error state; `operator*` is undefined behaviour there (asserts in debug) — check `has_value()`/`operator bool` first either way.
-- **Q:** what monadic operations does `expected` offer? **A:** `map`/`transform` (apply f to the value), `and_then`/`bind` (chain an expected-returning function), `or_else` (recover from the error), `value_or` (supply a default).
+- **Q:** `expected` vs `optional`? **A:** `std::optional<T>` from `<optional>` says value or no value. `expected` carries a reason when there is no successful result.
+- **Q:** what if the caller skips the check? **A:** the compiler doesn't force a check. `value()` throws `std::bad_expected_access<E>` on error; dereferencing with `*` requires the success state and is not a throwing accessor.
+- **Q:** how do you chain another operation? **A:** `transform(f)` maps a success value, `and_then(f)` calls a function that returns another `expected`, and `or_else(f)` handles the error branch.
 
 ### strong types (newtypes)
 
-1. Wrap a scalar in a **distinct type** (`struct Meters{double v;}`) so the type system — not a comment — enforces which quantities may mix.
-2. Adding two `Meters` is well-formed; adding a `Meters` to a `Seconds` is a **compile error**, catching unit confusion at build time.
-3. The wrapper is an empty-or-1-member struct: same size as the scalar, zero runtime cost — the safety is purely compile-time.
+Adding a distance to a duration makes no sense, but if both are plain `double`, the compiler can't tell them apart.
+
+1. `Meters` and `Seconds` are separate types even though both store a `double`. The names now carry meaning that the compiler can use.
+2. `operator+(Meters left, Meters right)` defines that one combination. It adds the two underlying numbers and wraps the result back into `Meters`.
+3. With no overload for mixed units and no implicit conversion between them, `distance + duration` has no matching operation.
 
 ```cpp
-struct Meters{ double v; };
-struct Seconds{ double v; };
-auto d = a_m + b_m;   // Meters + Meters only
-// Meters + Seconds  -> compile error
+struct Meters { double value; };
+struct Seconds { double value; };
+
+constexpr Meters operator+(Meters left, Meters right) {
+    return Meters{left.value + right.value};
+}
+
+int main() {
+    constexpr Meters distance = Meters{40} + Meters{2};
+    static_assert(distance.value == 42);
+    // auto mixed = distance + Seconds{2};  // No matching operator.
+}
 ```
 
-**Cost / pitfall:** every operation needs manual plumbing (no implicit arithmetic), and forgetting an explicit conversion makes otherwise-fine code fail.
+**Check:** why doesn't C++ add `Seconds{2}.value` for you? → *The expression passes a `Seconds` object. Access to its member or any conversion must be explicitly requested or defined.*
 
 **If they follow up…**
 
-- **Q:** what is the runtime cost of a newtype? **A:** none — an empty or single-member struct is the same size as the scalar it wraps; every bit of safety is compile-time.
+- **Q:** does the compiler insert a runtime units check? **A:** no. Overload selection rejects unsuitable types at compile time. The wrapper does not guarantee a particular object size or binary layout.
 - **Q:** how do you stop implicit conversions? **A:** make the constructor `explicit`, expose a named accessor, and define operators only where they are meaningful — never convert implicitly back to the underlying type.
 - **Q:** newtype vs enum? **A:** a scoped `enum class` gives a distinct type but carries no operations or data; a newtype wraps a value and can define the full operator set — enums for fixed named constants, newtypes for quantities.
 
 ### atomics & memory order
 
-1. An `atomic` operation is **indivisible**: no other thread can observe it half-done, and it's safe without a mutex.
-2. The **memory order** argument decides what other threads must see around it: `relaxed` (only this atomic's own ordering), `release` (my prior writes are visible to whoever `acquire`-loads this), `acquire` (I see their prior writes), `seq_cst` (a single global order — the safe default).
-3. The **pairing** is the point: a `release` store on one thread publishes data to a thread that `acquire`-loads the flag.
+One thread fills in a reading and another consumes it. The consumer has to learn that the reading is ready before accessing the non-atomic value.
+
+1. `std::atomic<bool>` from `<atomic>` provides atomic operations on the `ready` flag. That alone doesn't protect the separate integer `reading`.
+2. The producer writes `42` and then uses a **release store** on `ready`. The consumer repeats an **acquire load** until it observes the `true` from that store.
+3. When the acquire sees the released value, the two operations synchronize. The earlier `reading = 42` is ordered before the consumer's later read of `reading`.
 
 ```cpp
-std::atomic<int> flag{0};
-data.store(42, std::memory_order_release);
-if(flag.load(std::memory_order_acquire)==1)
-  use(data);   // sees the store
+#include <atomic>  // std::atomic, memory-order constants
+#include <thread>  // std::jthread, std::this_thread::yield
+
+int main() {
+    int reading = 0;
+    std::atomic<bool> ready{false};
+    std::jthread producer([&] {
+        reading = 42;
+        ready.store(true, std::memory_order_release);
+    });
+    while (!ready.load(std::memory_order_acquire))
+        std::this_thread::yield();
+    return reading == 42 ? 0 : 1;
+}
 ```
 
-**Cost / pitfall:** wrong ordering = heisenbugs that pass 99% of the time; `seq_cst` is safest but costs fences. Get the acquire/release pair right.
+**Check:** what breaks if both flag operations use `std::memory_order_relaxed`? → *The flag is still atomic, but it no longer establishes the ordering needed to read the separate integer without a data race.*
 
 **If they follow up…**
 
-- **Q:** `seq_cst` vs acquire/release? **A:** `seq_cst` imposes a single total order across all seq_cst ops, so the classic store-load race is visible; acquire/release gives pairwise synchronisation only — that store-load race is *invisible* under acq/rel and only `seq_cst` (or a fence) prevents it.
-- **Q:** when is `relaxed` enough? **A:** counters and statistics where only the atomicity of the single operation matters and no neighbouring ordering is needed — e.g. a `fetch_add` metrics counter.
-- **Q:** how do memory orders cost differently on x86 vs ARM? **A:** x86 is TSO — acquire loads and release stores are plain moves (nearly free), only `seq_cst` stores need an `xchg`/fence; ARM is weakly ordered, so every order can cost a fence.
+- **Q:** why does `yield()` appear in the loop? **A:** it gives the scheduler a chance to run another thread; it doesn't publish data. The acquire load provides the ordering.
+- **Q:** when is relaxed ordering enough? **A:** for an independent counter when you only need the update itself to be atomic, such as counting completed readings without publishing the readings.
+- **Q:** what does `seq_cst` add? **A:** sequentially consistent operations also participate in a single total order. That doesn't turn unrelated loads and stores into a single atomic transaction.
 
 ### RAII
 
-1. **Acquire the resource in the constructor**, **release it in the destructor** — the resource's lifetime is then tied to the object's.
-2. Because destructors run on **every** exit path — normal return, early return, and **exception unwinding** — the release is guaranteed, which is exactly why this is the answer to "how do you avoid leaks?"
-3. The object itself should be cheap to move and non-copyable if the resource is exclusive (a mutex must never be double-unlocked).
+A function locks a mutex and then discovers invalid data. It must unlock the mutex whether it returns normally, returns early, or throws.
+
+1. **Resource Acquisition Is Initialization (RAII)** ties responsibility for a resource to an object's lifetime. Here `std::lock_guard`, from `<mutex>`, locks a `std::mutex` when the guard is created.
+2. At the closing brace, or if a return or exception leaves the scope, the fully constructed guard is destroyed. Its destructor unlocks the mutex.
+3. Declare the guard where the protection is needed. A lock guard around the whole function would also protect work that doesn't use the shared data.
 
 ```cpp
-struct Lock {
-  std::mutex& m;
-  Lock(std::mutex& mm):m(mm){ m.lock(); }
-  ~Lock(){ m.unlock(); }
-  Lock(const Lock&)=delete;   // move-only
-};
+#include <mutex>  // std::mutex, std::lock_guard
+
+bool store(std::mutex& mutex, int& reading, int value) {
+    std::lock_guard guard(mutex);
+    if (value > 70) return false;
+    reading = value;
+    return true;
+}
+
+int main() {
+    std::mutex mutex;
+    int reading = 0;
+    return !store(mutex, reading, 100) && store(mutex, reading, 42)
+        && reading == 42 ? 0 : 1;
+}
 ```
 
-**Cost / pitfall:** a resource grabbed **after** the constructor can throw and leak; and a move that forgets to null the source double-releases.
+**Check:** why can the second `store` acquire the same mutex? → *The early return in the first call destroyed its guard and released the lock.*
 
 **If they follow up…**
 
-- **Q:** why is an RAII wrapper move-only and not copyable? **A:** copying would double-unlock/double-free when both copies are destroyed — ownership must be unique, so the copy ctor is deleted and a move transfers it.
-- **Q:** what if the constructor throws after grabbing part of the resource? **A:** destructors of already-constructed members run (releasing their resources), but a raw resource grabbed before the throw point leaks unless handled — hence acquire-then-construct and commit/rollback patterns.
-- **Q:** is RAII enough for exception safety? **A:** it prevents *leaks*, but not by itself the *strong* guarantee — for state consistency you still need commit/rollback (copy-and-swap) so a mid-operation throw leaves the object as it was.
+- **Q:** can you move a `std::lock_guard`? **A:** no. It is neither movable nor copyable. Some other RAII owners are movable, including `std::unique_ptr`.
+- **Q:** what happens if a constructor fails halfway through? **A:** already-constructed members are destroyed, but the enclosing object's destructor does not run. Ownership in those members can still release resources already acquired.
+- **Q:** does unlocking restore an interrupted update? **A:** no. Cleanup and rollback are separate. If an operation must leave state unchanged on failure, prepare the update first and commit it only when it can succeed.
 
 ---
 
