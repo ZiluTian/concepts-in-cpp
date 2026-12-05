@@ -1,0 +1,1100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>primer :: concepts-in-cpp</title>
+<meta name="description" content="The plain-English foundation every chapter leans on: value categories, deduction, the rule of five, move semantics, the object model, containers, atomics, RAII, as deck cards with runnable examples and follow-up questions." />
+<meta name="theme-color" content="#0b0f17" />
+<meta property="og:title" content="primer :: concepts-in-cpp" />
+<meta property="og:description" content="Deck cards with runnable C++ examples and the follow-up questions an interviewer asks next." />
+<meta property="og:type" content="website" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b0f17'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='16' font-weight='bold' fill='%2322d3ee' text-anchor='middle'%3E%2B%2B%3C/text%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,700;0,800;1,400&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="bg"></div>
+<div class="grid-overlay"></div>
+<div class="scanlines"></div>
+
+<nav>
+  <div class="wrap nav-in">
+    <div class="brand">
+      <span class="dot"></span>
+      <span class="path">~/</span><b>concepts-in-cpp</b>
+    </div>
+    <div class="nav-links">
+      <a href="index.html">front</a>
+      <a href="primer.html">primer</a>
+      <a href="dictionary.html">dictionary</a>
+      <a href="chapters.html">chapters</a>
+      <a href="index.html#notes">field-notes</a>
+      <a class="gh" href="https://github.com/ZiluTian/concepts-in-cpp" target="_blank" rel="noopener">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+    </div>
+  </div>
+</nav>
+
+<main id="main" tabindex="-1">
+<section class="wrap" id="primer">
+  <div class="sec-head">
+    <div class="lbl">the ideas, in plain english</div>
+    <h2>A C++ primer before you dive in.</h2>
+    <p>Start with the language model, then use the cards to test one idea at a time.</p>
+  </div>
+  <div class="primer-map">
+    <h3>The big picture: the C++ abstract machine</h3>
+    <p>The <strong>abstract machine</strong> describes what a C++ program means:
+       its objects, its expressions, and their observable effects. The
+       <strong>as-if rule</strong> lets compilers choose how to run the program
+       as long as those effects stay within what the standard permits.</p>
+    <div class="mindmap">
+      <h4>Mind map</h4>
+      <div class="mindmap-root">C++ abstract machine</div>
+      <ul class="mindmap-branches">
+        <li><a href="#primer-language">Language and translation</a>
+            <span>Types · expressions · functions · templates</span></li>
+        <li><a href="#primer-objects">Objects and lifetimes</a>
+            <span>Classes · storage · lifetime · ownership</span></li>
+        <li><a href="#primer-library">Standard library</a>
+            <span>Containers · algorithms · views</span></li>
+        <li><a href="#primer-modern">Execution and composition</a>
+            <span>Control flow · errors · concurrency</span></li>
+      </ul>
+    </div>
+    <details class="primer-background">
+    <summary>Go deeper: types, memory, execution, and builds</summary>
+    <p>C++ inherits much of C's syntax and its close control over data and memory.
+       It adds abstractions such as classes and templates while aiming to keep
+       their cost comparable to a direct implementation of the same work. This
+       is the <strong>zero-overhead principle</strong>, a design goal rather than a
+       claim that every feature is free. One program can combine procedural code
+       (functions and control flow), object-oriented code (classes and virtual
+       interfaces), and generic code (algorithms written for families of types).
+       If a program has undefined behavior, the standard places no requirements
+       on that behavior.</p>
+
+    <h4>Types: what the compiler knows, and what execution can discover</h4>
+    <p>C++ is <strong>statically typed</strong>: expression types are determined at
+       compile time, even when <code>auto</code> asks the compiler to deduce a type
+       or a template has to wait for its arguments. The compiler uses types
+       to check operations, choose function overloads, and check template constraints
+       before execution. An expression's <strong>value category</strong> also matters:
+       naming an existing object and producing a temporary value can select
+       different reference overloads. Constant-expression rules specify which
+       computations can or must be completed before the program runs.
+       C++ is also commonly called <strong>strongly typed</strong>
+       because types constrain which operations are allowed. That doesn't mean there
+       are no implicit conversions, or that every operation is safe once it compiles.</p>
+    <p>Classes and enumerations are generally <strong>nominal types</strong>:
+       separately declared types are distinct even if their members or underlying
+       representations match. Overloads give a function or operator different
+       implementations for different types, and templates describe families of
+       functions or types. When the compiler selects an overload or template
+       specialization using the static types, that's <strong>static polymorphism</strong>.</p>
+    <p>Some questions depend on the actual object at runtime. A reference declared
+       as <code>Base&amp;</code> still gives you the <code>Base</code> interface even
+       when it refers to an object of a derived class. A virtual call chooses the implementation for that object's
+       dynamic type: <strong>dynamic polymorphism</strong>. A checked downcast such
+       as <code>dynamic_cast&lt;Derived*&gt;(p)</code> can find a <code>Derived</code>
+       object through a pointer to a polymorphic base and returns null on mismatch.
+       A raw pointer access, by contrast, generally does not check bounds or
+       lifetime. <a href="#primer-language">Explore language and type rules</a>.</p>
+
+    <h4>Objects, ownership, and garbage collection</h4>
+    <p>A C++ <strong>object</strong> is a region of storage with a type and a lifetime;
+       an <code>int</code> is an object just as an instance of a class is.
+       Classes group data and operations, control access to their members, and can
+       opt into inheritance and virtual dispatch. Objects of a class can live
+       directly in local variables, inside other objects, or in dynamically allocated
+       storage. Using a class doesn't require allocating it separately.
+       <strong>Storage duration</strong> describes how long storage is available:
+       <em>automatic</em> for ordinary block locals, <em>static</em> for storage
+       that lasts for the program, <em>thread</em> for storage tied to a thread,
+       and <em>dynamic</em> for storage managed through allocation and deallocation.
+       Lifetime is about the object itself; storage can outlive it.</p>
+    <p>C++ does not require a tracing garbage collector that scans for unreachable
+       objects. Its usual model is <strong>RAII</strong> (Resource Acquisition Is
+       Initialization): an object owns a resource and
+       releases it in its destructor. Leaving a scope normally or by exception
+       unwinding destroys its fully constructed local guards. For dynamic objects,
+       <code>std::unique_ptr&lt;T&gt;</code> represents one owner;
+       <code>std::shared_ptr&lt;T&gt;</code> destroys the managed object when the last
+       owner releases it. Reference counting doesn't collect cycles: two objects that
+       own one another can both stay alive. A <code>std::weak_ptr&lt;T&gt;</code> observes
+       shared ownership without contributing to it. A raw pointer can also
+       observe an object, but somebody else must guarantee that the object
+       stays alive during access. A weak pointer to a shared object can
+       instead call <code>lock()</code> to acquire temporary ownership or
+       find that the object is no longer available. At a lower level,
+       <code>new</code> can allocate storage and construct an object, and
+       <code>delete</code> can destroy the object and release that storage. In
+       everyday code, containers and owning types usually handle those steps for you.
+       <a href="#primer-objects">Explore the object model</a>.</p>
+
+    <h4>The standard library and the execution model</h4>
+    <p>The ISO C++ standard defines the core language and the standard library.
+       The library gives you reusable types with contracts: containers manage elements,
+       algorithms process sequences, and views can expose data without owning it.
+       A contract tells you when references or iterators become invalid and how work
+       grows with input size. The Standard Template Library (STL) model of containers,
+       iterators, and algorithms is one part of the wider library, which also covers
+       strings, I/O, numerics, time, and concurrency. Some C library functions are
+       available through C++ headers such as <code>&lt;cstdio&gt;</code>.
+       <a href="#primer-library">Explore library contracts</a>.</p>
+    <p>Lazy ranges and coroutines can defer work until it is requested. When several
+       threads run, the memory model specifies how synchronization orders their
+       operations and which effects they can observe. Lambda expressions create
+       callable objects that can carry data from the surrounding scope. Exceptions
+       provide a separate path for failures: <code>throw</code> can transfer control
+       to a matching <code>catch</code>, unwinding scopes along the way.
+       <a href="#primer-modern">Explore composition and concurrency</a>.</p>
+
+    <h4>From source to execution</h4>
+    <p>In a typical native build:</p>
+    <ol>
+      <li><strong>Preprocess.</strong> Expand directives such as <code>#include</code>
+          and macros. A source file after preprocessing forms a <strong>translation
+          unit</strong>, the input to compilation.</li>
+      <li><strong>Compile.</strong> Parse each translation unit, check its types and
+          rules, and normally emit an object file with machine code, data, and
+          references to symbols defined elsewhere.</li>
+      <li><strong>Link.</strong> Combine the object files and libraries and resolve
+          references to definitions. A declaration can be enough to compile a call;
+          the link can still fail if the called function's definition is missing.</li>
+      <li><strong>Load and run.</strong> The operating system maps the executable and
+          any required shared libraries. In a hosted program, startup code sets up
+          the runtime and calls <code>main</code>. Static initialization occurs before
+          dynamic initialization; some non-local dynamic initialization can be deferred.</li>
+    </ol>
+    <p><a href="chapters.html#chapter-09">Read Chapter 09 for compilation and linking in depth</a>.</p>
+    <p>The traditional way to make library declarations available is to include a
+       header, such as <code>&lt;iostream&gt;</code> for the <code>std::cout</code>
+       output stream. C++20 modules let code import declarations exported by a
+       named unit. C++23 also defines the named standard-library module
+       <code>std</code>; where the toolchain supports it, <code>import std;</code>
+       exposes library names such as <code>std::println</code> for formatted output.
+       The header-based form and the module form both use the standard library.
+       The <code>std.compat</code> module additionally exports global names for the C
+       library facilities provided by C++.</p>
+    <p>At a smaller scale, <strong>scopes</strong> control where names are visible,
+       and <strong>namespaces</strong> keep groups of declarations from colliding.
+       Attributes such as <code>[[nodiscard]]</code> communicate intent to the
+       compiler, and <code>static_assert</code> rejects the build if a required
+       compile-time condition is false.</p>
+    <h4>Portability, compatibility, and guidelines</h4>
+    <p>Standard C++ source can be rebuilt for different platforms, but the compiled
+       files must agree on an <strong>application binary interface (ABI)</strong>:
+       calling conventions, data layout, and how names appear in object files.
+       C++ shares much of C's syntax, but some valid C programs are invalid C++.
+       For example, C allows an implicit conversion from <code>void*</code> to an
+       object pointer; C++ requires an explicit conversion. <code>extern "C"</code>
+       asks for C language linkage at an interface. Inline assembly is also possible
+       on some toolchains, but its syntax and meaning depend on the compiler and
+       target processor.</p>
+    <p>Compilers and standard libraries implement different sets of features, so
+       the selected language version and toolchain matter, especially for newer
+       facilities such as modules, contracts, and reflection. The
+       <a href="https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines">C++ Core Guidelines</a>
+       are recommendations for writing type- and resource-safe code; they are not
+       additional rules of the ISO language.</p>
+    <p>Further reading: Wikipedia's <a href="https://en.wikipedia.org/wiki/C%2B%2B#Language">C++: Language</a>,
+       <a href="https://en.wikipedia.org/wiki/C%2B%2B_syntax">C++ syntax</a>,
+       <a href="https://en.wikipedia.org/wiki/C%2B%2B#Standard_library">Standard library</a>,
+       and <a href="https://en.wikipedia.org/wiki/C%2B%2B#Compatibility">Compatibility</a>.</p>
+    </details>
+    <p>Pick a branch above, or go straight to <a href="chapters.html#chapter-01">Chapter&nbsp;01</a>.</p>
+  </div>
+  <div class="primer" id="primer-deck">
+    <div class="pgroup" id="primer-language">
+      <div class="gtitle">core C++ — language</div>
+      <div class="gdesc">The grammar and semantics every chapter leans on: values, lifetimes, and the compile-time machine.</div>
+      <div class="primer">
+    <div class="pcard">
+      <h4 class="card-title">value categories &amp; lifetimes</h4>
+      <p>When you store a reading, are you naming the number already in memory, computing a fresh value, or offering an existing object as a source for a move? Those are three different ways to use an expression.</p>
+      <ol class="steps">
+        <li><code>reading</code> is an <b>lvalue</b>: it identifies the existing object. <code>int&amp; same = reading</code> gives that object a second name.</li>
+        <li><code>reading + 1</code> is a <b>prvalue</b>: it computes a value used here to initialize a new object, <code>next</code>.</li>
+        <li><code>std::move(reading)</code> from <code>&lt;utility&gt;</code> is an <b>xvalue</b>: it still identifies <code>reading</code>, but makes it eligible to bind to an rvalue-reference overload. <code>int&amp;&amp; offered</code> binds to the same object.</li>
+        <li><b>Lifetime</b> is a separate question: an alias can still be written in your code after the object it refers to has been destroyed, but reading through it is invalid.</li>
+      </ol>
+      <script type="text/plain" class="card-code">#include <iostream> // std::cout writes text to standard output.
+#include <utility>  // std::move
+
+int main() {
+    int reading = 42;
+    int& same = reading;                 // step 1: lvalue — a second name for the object.
+    int next = reading + 1;              // step 2: prvalue — computes a fresh value.
+    int&& offered = std::move(reading);  // step 3: xvalue — eligible to bind to a move.
+    same = 50;                           // writing through the alias changes the object.
+    std::cout << "next = " << next << "\n";
+    std::cout << "offered = " << offered << "\n";
+    return next == 43 && offered == 50 ? 0 : 1;
+}</script>
+      <details id="example-runner" open hidden>
+        <summary>Try this example</summary>
+        <p class="runner-meta"><b id="runner-example"></b> · GCC 15.2 · C++23 · Clicking Run sends the code to Compiler Explorer to compile and execute.</p>
+        <form>
+          <div class="runner-layout">
+            <div>
+              <label for="runner-source">Editable C++</label>
+              <textarea id="runner-source" spellcheck="false" wrap="off"></textarea>
+            </div>
+            <div>
+              <h5 id="runner-output-title">Program output</h5>
+              <pre aria-labelledby="runner-output-title" role="region" tabindex="0">Click Run to see the output here.</pre>
+            </div>
+          </div>
+          <div class="runner-actions">
+            <button type="submit">▶ Run</button>
+            <button type="reset">Reset code</button>
+            <span role="status"></span>
+          </div>
+        </form>
+      </details>
+      <div class="check"><b>Check:</b> why does <code>offered</code> read <code>50</code> while <code>next</code> stays <code>43</code>? → <em><code>offered</code> refers to the original object; <code>next</code> holds the earlier computed result.</em></div>
+      <details class="follow-ups">
+        <summary>If they follow up...</summary>
+        <ol class="fus">
+          <li><b>Q:</b> is <code>offered</code> an xvalue when you use its name? <b>A:</b> no. Its declared type is <code>int&amp;&amp;</code>, but the expression <code>offered</code> is an lvalue. The expression <code>std::move(offered)</code> is an xvalue.</li>
+          <li><b>Q:</b> if a <code>Reading</code> has an <code>int value</code> member, what category is <code>std::move(reading).value</code>? <b>A:</b> it is an xvalue for a non-reference member. You can bind it to <code>int&amp;&amp;</code>; you can't assign through the built-in <code>=</code> because that requires a modifiable lvalue.</li>
+          <li><b>Q:</b> can a computed value bind to <code>const int&amp;</code>? <b>A:</b> yes. In <code>const int&amp; next = reading + 1;</code>, the temporary integer lives as long as that local reference. Passing a temporary to a function by reference does not keep it alive beyond the call's full expression.</li>
+        </ol>
+      </details>
+    </div>
+    <div class="pcard">
+      <h4 class="card-title">type deduction &amp; reference binding</h4>
+      <p>In <code>auto p = make();</code>, <code>make</code> is an ordinary function defined below. It returns the integer <code>42</code>, so <code>auto</code> deduces <code>int</code> and <code>p</code> starts at <code>42</code>. The name <code>p</code> doesn't make it a pointer. To edit a reading in place, you need a reference rather than a new value.</p>
+      <ol class="steps">
+        <li><code>auto copy = p</code> creates a new <code>int</code>. Changing <code>copy</code> cannot change <code>p</code>.</li>
+        <li><code>auto&amp; edit = p</code> deduces <code>int&amp;</code>, an alias that can change <code>p</code>. <code>const auto&amp; inspect = p</code> deduces <code>const int&amp;</code>, a read-only way to access the same integer.</li>
+        <li>In <code>takes_lvalue(T&amp;&amp;)</code>, <code>T</code> is deduced from the argument. This is a <b>forwarding reference</b>: an lvalue <code>int</code> deduces <code>T</code> as <code>int&amp;</code>; the two reference markers collapse to <code>int&amp;</code>. An integer literal deduces <code>T</code> as <code>int</code>, so the parameter is <code>int&amp;&amp;</code>.</li>
+      </ol>
+      <script type="text/plain" class="card-code">#include <type_traits>  // std::is_lvalue_reference_v<T> tests whether T is T1&.
+
+int make() { return 42; }  // This example's function; not a standard-library name.
+
+template<class T>
+constexpr bool takes_lvalue(T&&) {
+    return std::is_lvalue_reference_v<T>;
+}
+
+int main() {
+    auto p = make();         // auto deduces int by value.
+    auto copy = p;           // step 1: a new int; changing it can't change p.
+    auto& edit = p;          // step 2: int& alias that can change p.
+    const auto& inspect = p; // step 2: const int& read-only view of the same int.
+    edit = 50;
+    static_assert(takes_lvalue(p));   // step 3: an lvalue deduces T as int&.
+    static_assert(!takes_lvalue(42)); // step 3: a literal deduces T as int (int&&).
+    return copy == 42 && inspect == 50 ? 0 : 1;
+}</script>
+      <div class="check"><b>Check:</b> why does <code>inspect</code> show <code>50</code> even though it is <code>const</code>? → <em>The reference can't write the object; another alias can still change it.</em></div>
+      <details class="follow-ups">
+        <summary>If they follow up...</summary>
+        <ol class="fus">
+          <li><b>Q:</b> what does <code>auto copy = inspect;</code> deduce? <b>A:</b> <code>int</code>. A by-value declaration drops the reference and the top-level <code>const</code>.</li>
+          <li><b>Q:</b> what do <code>decltype(p)</code> and <code>decltype((p))</code> give? <b>A:</b> the first uses the declared type, <code>int</code>; the second applies the expression rule to an lvalue, giving <code>int&amp;</code>.</li>
+          <li><b>Q:</b> how do references collapse? <b>A:</b> if either reference marker is <code>&amp;</code>, the result is <code>&amp;</code>. Only <code>&amp;&amp;</code> combined with <code>&amp;&amp;</code> stays <code>&amp;&amp;</code>.</li>
+        </ol>
+      </details>
+    </div>
+    <div class="pcard">
+      <h4 class="card-title">the four casts: one job each</h4>
+      <p>Turning <code>3.99</code> into <code>3</code> and checking whether a base pointer actually points to a derived object are different requests. Choose a cast that states which request you are making.</p>
+      <ol class="steps">
+        <li><b><code>static_cast&lt;T&gt;(v)</code></b> names the target type <code>T</code>. It handles conversions such as <code>double</code> to <code>int</code> (discarding the fractional part) and permitted downcasts from base to derived. A downcast to the wrong derived type is undefined behavior (UB).</li>
+        <li><b><code>dynamic_cast&lt;T&gt;(v)</code></b> checks a downcast at runtime using runtime type information (RTTI). The source class must be polymorphic (have a virtual function). On mismatch a pointer cast returns <code>nullptr</code>; a reference cast throws <code>std::bad_cast</code> (declared in <code>&lt;typeinfo&gt;</code>).</li>
+        <li><b><code>reinterpret_cast&lt;T&gt;(v)</code></b> can convert a pointer to a different pointer type without converting the pointed-to object. Using that pointer to read an incompatible type can violate strict aliasing. To copy a value's bit representation into a suitable same-size, trivially copyable type, use C++20's <code>std::bit_cast&lt;T&gt;(v)</code> from <code>&lt;bit&gt;</code>.</li>
+        <li><b><code>const_cast&lt;T&gt;(v)</code></b> can remove <code>const</code> from a pointer or reference. In the example, <code>view</code> refers to the non-const <code>value</code>, so the write is legal. Writing to an object that was actually declared <code>const</code> is UB.</li>
+      </ol>
+      <script type="text/plain" class="card-code">struct Base { virtual ~Base() = default; };  // polymorphic: it has a virtual function.
+struct Derived : Base {};
+
+bool is_derived(Base& base) {  // step 2: the dynamic type is unknown here.
+    return dynamic_cast<Derived*>(&base) != nullptr;  // step 2: checked at runtime (RTTI).
+}
+
+int main() {
+    constexpr int n = static_cast<int>(3.99);  // step 1: name the target type; drops the fraction.
+    static_assert(n == 3);
+    Derived object;
+    Base* base = &object;
+    Base plain;
+    int value = 1;
+    const int& view = value;
+    const_cast<int&>(view) = 2;  // step 4: remove const; legal because value isn't const.
+    return dynamic_cast<Derived*>(base) == &object &&
+           !is_derived(plain) && value == 2 ? 0 : 1;
+}</script>
+      <div class="cost"><b>Cost / pitfall:</b> a checked downcast can cost runtime work; an unchecked downcast requires you to prove the object's type yourself. See <a href="https://github.com/ZiluTian/concepts-in-cpp/blob/main/09-core-cpp/README.md#95-casts--keywords-one-job-each">Chapter 09 §9.4–9.5</a> for more examples.</div>
+      <div class="check"><b>Check:</b> why does <code>is_derived(plain)</code> return false? → <em><code>plain</code> is an actual <code>Base</code> object; it has no enclosing <code>Derived</code> object to point to. The cast inspects the dynamic type at runtime, and the answer is no.</em></div>
+      <details class="follow-ups">
+        <summary>If they follow up...</summary>
+        <ol class="fus">
+          <li><b>Q:</b> why check the result of a pointer <code>dynamic_cast</code>? <b>A:</b> a mismatch returns <code>nullptr</code>, so only dereference the result after checking it.</li>
+          <li><b>Q:</b> does <code>reinterpret_cast&lt;float*&gt;(&amp;value)</code> make <code>value</code> a <code>float</code>? <b>A:</b> no. The original object is still an <code>int</code>; reading it as a <code>float</code> violates the type-access rules.</li>
+          <li><b>Q:</b> what if <code>value</code> were declared <code>const int</code>? <b>A:</b> the <code>const_cast</code> could still compile, but writing through its result would be UB.</li>
+        </ol>
+      </details>
+    </div>
+    <div class="pcard">
+      <h4 class="card-title">keywords with more than one meaning</h4>
+      <p><code>Counter(2)</code> deliberately constructs a counter. <code>Counter counter = 2;</code> looks like it assigns a number, so the example rejects that implicit conversion. The other keywords in this card also make particular promises about how code can be used.</p>
+      <ol class="steps">
+        <li><b><code>inline</code></b> — an exception to the one-definition rule (ODR): a function or variable can have matching definitions in multiple translation units under the ODR's conditions. The compiler may inline calls with or without this specifier.</li>
+        <li><b><code>static</code></b> — four meanings: namespace scope (internal linkage), function scope (persistent local, with dynamic initialization on first execution of the declaration), static data member (shared by instances), static member function (no <code>this</code>).</li>
+        <li><b><code>volatile</code></b> — makes accesses through a volatile-qualified expression observable, useful for interfaces such as memory-mapped hardware. It gives no atomicity or synchronization between threads.</li>
+        <li><b><code>mutable</code></b> — a member that may be modified inside a <code>const</code> method: bookkeeping (counters, caches, mutexes) that does not change the object's observable state.</li>
+        <li><b><code>explicit</code></b> — the constructor takes one argument but refuses implicit conversion: <code>Counter(2)</code> works, <code>Counter c = 2;</code> is ill-formed.</li>
+        <li><b><code>override</code> / <code>final</code></b> — <code>override</code> makes the compiler verify you really override a base virtual; <code>final</code> seals a method (no further overriding) or a class (no further derivation) — and lets the compiler devirtualize.</li>
+        <li><b><code>noexcept</code></b> — declares that exceptions cannot escape the function. If one does, C++ calls <code>std::terminate()</code> (the termination handler, declared in <code>&lt;exception&gt;</code>). The <code>noexcept</code> operator, as in <code>noexcept(f())</code>, checks whether a call is potentially throwing without running it.</li>
+      </ol>
+      <script type="text/plain" class="card-code">struct Base { virtual int draw() const { return 0; } };
+struct Circle final : Base {                 // step 6: final seals further derivation.
+    int draw() const override { return 1; }  // step 6: override verifies the base virtual.
+};
+struct Counter {
+    int value;
+    explicit Counter(int initial) : value(initial) {}  // step 5: refuses implicit conversion.
+    mutable int hits = 0;                       // step 4: writable inside a const method.
+    int read() const { ++hits; return value; }  // step 4: bookkeeping under const.
+};
+
+int main() {
+    const Counter counter(2);
+    const Circle circle;
+    const Base& base = circle;
+    return counter.read() == 2 && counter.hits == 1 && base.draw() == 1 ? 0 : 1;
+}</script>
+      <div class="cost"><b>Cost / pitfall:</b> protect shared mutable state with atomics or a mutex. <code>volatile</code> does not make a shared flag safe to read while another thread writes it.</div>
+      <div class="check"><b>Check:</b> why can <code>read()</code> increment <code>hits</code> on a const counter? → <em>The <code>mutable</code> declaration allows writes to that one member; <code>value</code> still can't be changed through the const object.</em></div>
+      <details class="follow-ups">
+        <summary>If they follow up...</summary>
+        <ol class="fus">
+          <li><b>Q:</b> what are the four meanings of <code>static</code>? <b>A:</b> namespace-scope internal linkage; function-local static storage (initialized once, thread-safely since C++11); a static data member (one per class); a static member function (no <code>this</code>). None of them means "fast".</li>
+          <li><b>Q:</b> can a <code>noexcept</code> function catch an exception internally? <b>A:</b> yes; termination occurs only if the exception escapes the function.</li>
+          <li><b>Q:</b> when does <code>override</code> earn its keep? <b>A:</b> it turns silent bugs into compile errors — a typo'd signature would otherwise hide as a new non-overriding function instead of overriding.</li>
+        </ol>
+      </details>
+    </div>
+    <div class="pcard">
+      <h4 class="card-title">classic traps: the quick-fire list</h4>
+      <p>The five traps interviewers fire, each with its mechanism — and the card that proves it in depth:</p>
+      <ol class="steps">
+        <li><b>Reading an uninitialized local <code>int</code></b> — <code>int x;</code> gives you no usable value. Reading it is undefined behavior through C++23; C++26 classifies this ordinary local-variable case as erroneous behavior. Write <code>int x{}</code> for zero.</li>
+        <li><b>Data races on non-atomics</b> — two threads touch the same memory, at least one writes, no synchronization → UB, not "slow". See <em>atomics &amp; memory order</em>.</li>
+        <li><b><code>const_cast</code> on a truly-const object</b> — writing through it is UB; legal only when the object was never const (casts card).</li>
+        <li><b>Strict-aliasing violations</b> — punning via <code>reinterpret_cast</code> + dereference is UB; use <code>std::bit_cast</code> or <code>memcpy</code>. See <em>the object model</em>.</li>
+        <li><b>Iterator invalidation</b> — <code>push_back</code> may reallocate; every iterator and reference into the old buffer dangles. See <em>algorithms over loops</em>.</li>
+      </ol>
+      <script type="text/plain" class="card-code">#include <vector>  // std::vector is a resizable contiguous array.
+
+int main() {
+    int x{};                   // trap 1: value-initialize instead of reading garbage.
+    std::vector<int> values{1, 2};
+    values.push_back(3);       // trap 5: append before taking an iterator.
+    auto first = values.begin();  // trap 5: iterator into the current buffer.
+    return x == 0 && *first == 1 ? 0 : 1;
+}</script>
+      <div class="cost"><b>Cost / pitfall:</b> invalidation itself is safe. The bug is using an iterator after it has been invalidated. A clean compile or a passing Debug run cannot prove these bugs are absent.</div>
+      <div class="check"><b>Check:</b> why take <code>first</code> after calling <code>push_back</code>? → <em>If the append replaces the buffer, <code>first</code> will refer to the current buffer rather than the old one.</em></div>
+      <p>For a security review, group these checks by <b>type, bounds, initialization,
+         and lifetime</b>. <a href="https://github.com/ZiluTian/concepts-in-cpp/blob/main/09-core-cpp/README.md#security-language-safety-is-one-layer">Chapter 09: Security</a>
+         shows how to validate an index before reading a record and why that check
+         doesn't authorize a caller to see it.</p>
+      <details class="follow-ups">
+        <summary>If they follow up...</summary>
+        <ol class="fus">
+          <li><b>Q:</b> what can help you find these bugs? <b>A:</b> AddressSanitizer can catch many out-of-bounds and use-after-free accesses; ThreadSanitizer detects data races. UndefinedBehaviorSanitizer checks selected UB cases, and Valgrind's Memcheck can flag uses of uninitialized values.</li>
+          <li><b>Q:</b> does <code>push_back</code> always invalidate <code>first</code>? <b>A:</b> it invalidates iterators to existing elements if it reallocates. The old end iterator is invalidated even without reallocation.</li>
+          <li><b>Q:</b> can compiler warnings catch every case? <b>A:</b> no. MSVC can diagnose a direct uninitialized read with C4700, but a stale iterator may compile without a warning.</li>
+        </ol>
+      </details>
+    </div>
+    <div class="pcard">
+      <h4 class="card-title">the rule of five</h4>
+      <p>If a class owns a dynamic allocation, an ordinary member-by-member copy of a raw pointer can make two objects think they own the same allocation. Decide whether copying should duplicate the resource, share it, or be disallowed.</p>
+      <ol class="steps">
+        <li>The <b>rule of five</b> concerns the destructor, copy constructor and assignment, and move constructor and assignment. When you define one for a resource-owning class, consider what each of the other four should do.</li>
+        <li>A user-declared destructor suppresses the implicit move constructor and move assignment. It does not by itself delete the copy operations.</li>
+        <li>Prefer the <b>rule of zero</b>: put ownership in a member that already manages it. This example uses <code>std::unique_ptr&lt;int&gt;</code> from <code>&lt;memory&gt;</code>, an exclusive owner that can move but cannot copy.</li>
+      </ol>
+      <script type="text/plain" class="card-code">#include <memory>       // std::unique_ptr, std::make_unique
+#include <type_traits>  // std::is_copy_constructible_v
+#include <utility>      // std::move
+
+struct Owner { std::unique_ptr<int> value; };  // step 3: rule of zero — ownership lives in a member.
+static_assert(!std::is_copy_constructible_v<Owner>);  // step 3: unique_ptr cannot copy.
+
+int main() {
+    Owner source{std::make_unique<int>(42)};
+    Owner target = std::move(source);  // step 2: move transfers ownership via the member's move.
+    return !source.value && target.value && *target.value == 42 ? 0 : 1;
+}</script>
+      <div class="cost"><b>Cost / pitfall:</b> an implicit copy of a raw owning pointer copies only the address. If both objects then delete that address, the second deletion is undefined behavior.</div>
+      <div class="check"><b>Check:</b> why can <code>Owner</code> move without defining a move constructor? → <em>Its member already knows how to transfer ownership, so the compiler-generated move uses that member's move operation.</em></div>
+      <details class="follow-ups">
+        <summary>If they follow up...</summary>
+        <ol class="fus">
+          <li><b>Q:</b> what exactly does declaring a destructor suppress? <b>A:</b> the implicit move operations. Copy operations can still be generated when the members permit it, though relying on implicit copy definitions alongside a user-declared destructor is deprecated.</li>
+          <li><b>Q:</b> rule of zero vs three vs five? <b>A:</b> zero delegates ownership to members; three considers destruction and copying together; five also considers moving.</li>
+          <li><b>Q:</b> does a reference member prevent move construction? <b>A:</b> no. A new reference member can bind to the same object. Defaulted copy and move assignment are deleted because the existing reference cannot be reseated.</li>
+        </ol>
+      </details>
+    </div>
+    <div class="pcard">
+      <h4 class="card-title">move semantics &amp; perfect forwarding</h4>
+      <p>Copying a large collection duplicates its values. Moving can hand off its existing storage when the source is no longer needed. A generic wrapper has a different problem: it should preserve the caller's choice of passing an lvalue or rvalue.</p>
+      <ol class="steps">
+        <li><code>std::move(x)</code> from <code>&lt;utility&gt;</code> casts <code>x</code> to an rvalue reference to its underlying type. The cast itself transfers no resource; it enables an overload that may do so.</li>
+        <li>A move constructor may transfer resources. Standard-library objects are generally left valid but unspecified unless documented otherwise: operations without preconditions are still safe.</li>
+        <li><b>Why <code>noexcept</code> matters:</b> during vector reallocation, a non-throwing move is safe to use. When move can throw and copying is available, copying can preserve the original elements if construction fails.</li>
+        <li>In a template, <code>T&amp;&amp;</code> with deduced <code>T</code> is a <b>forwarding reference</b>; <code>std::forward&lt;T&gt;(a)</code> reproduces <code>a</code>'s original value category — that is perfect forwarding.</li>
+      </ol>
+      <script type="text/plain" class="card-code">#include <utility>  // std::forward preserves lvalue/rvalue binding.
+
+constexpr int select(int&) { return 1; }
+constexpr int select(int&&) { return 2; }
+
+template<class T>
+constexpr int wrap(T&& arg) {              // step 4: T&& with deduced T is a forwarding ref.
+    return select(std::forward<T>(arg));   // step 4: restores the caller's value category.
+}
+
+int main() {
+    int value = 42;
+    return wrap(value) == 1 && wrap(42) == 2 ? 0 : 1;
+}</script>
+      <div class="check"><b>Check:</b> why use <code>std::forward&lt;T&gt;(arg)</code> instead of <code>arg</code> alone? → <em>The parameter name is an lvalue inside the wrapper. Forwarding restores rvalue binding for <code>wrap(42)</code> while preserving lvalue binding for <code>wrap(value)</code>.</em></div>
+      <details class="follow-ups">
+        <summary>If they follow up...</summary>
+        <ol class="fus">
+          <li><b>Q:</b> what is wrong with <code>return std::move(local);</code>? <b>A:</b> it prevents optional named return value optimization (NRVO). Use <code>return local;</code> for an eligible local: if NRVO is skipped, the language already permits an implicit move.</li>
+          <li><b>Q:</b> what if copying is unavailable and moving can throw? <b>A:</b> vector can use the potentially throwing move; if it throws during reallocation, the operation may lose its strong guarantee.</li>
+          <li><b>Q:</b> what does <code>std::move</code> do to a const object? <b>A:</b> it preserves <code>const</code>. The result cannot bind to a conventional move constructor's <code>T&amp;&amp;</code>, but it can bind to a copy constructor's <code>const T&amp;</code>.</li>
+        </ol>
+      </details>
+    </div>
+    <div class="pcard">
+      <h4 class="card-title">templates &amp; two-phase lookup</h4>
+      <p>Suppose a helper can read any object with a <code>get&lt;int&gt;()</code> method and then add an offset. When the compiler first reads the helper, it already knows what <code>offset</code> means, but it doesn't know which object will supply <code>get</code>.</p>
+      <ol class="steps">
+        <li><b>At definition:</b> the compiler finds <code>offset()</code> immediately. Its meaning doesn't depend on <code>T</code>.</li>
+        <li><code>source</code> has type <code>T</code>, so the member name <code>get</code> is <b>dependent</b>. The keyword after the dot in <code>source.template get&lt;int&gt;()</code> tells the parser that <code>&lt;int&gt;</code> is a template argument, rather than the start of a comparison.</li>
+        <li><b>At instantiation:</b> <code>read(Reading{})</code> supplies <code>T = Reading</code>. The compiler can now find and check <code>Reading::get&lt;int&gt;()</code>.</li>
+      </ol>
+      <script type="text/plain" class="card-code">constexpr int offset() { return 2; }  // step 1: found at definition; not dependent on T.
+
+struct Reading {
+    template<class Number>
+    constexpr Number get() const { return Number{40}; }
+};
+
+template<class T>
+constexpr int read(const T& source) {
+    return offset() + source.template get<int>();  // step 2: .template tells the parser <int> is args.
+}
+
+int main() {
+    static_assert(read(Reading{}) == 42);  // step 3: instantiation checks Reading::get<int>.
+}</script>
+      <div class="check"><b>Check:</b> which problem can the compiler diagnose without a call to <code>read</code>: a missing declaration of <code>offset</code>, or a <code>Reading</code> with no <code>get</code>? → <em>The missing <code>offset</code>; finding the dependent member requires the chosen <code>T</code>.</em></div>
+      <details class="follow-ups">
+        <summary>If they follow up...</summary>
+        <ol class="fus">
+          <li><b>Q:</b> must every dependent return type go at the end? <b>A:</b> no. <code>T</code> can be written before the function name. The trailing form is useful when the return type refers to parameter names that are declared later.</li>
+          <li><b>Q:</b> what is argument-dependent lookup (ADL)? <b>A:</b> an unqualified function call can consider functions from namespaces associated with the argument types. A member call such as <code>source.get&lt;int&gt;()</code> uses member lookup instead.</li>
+        </ol>
+      </details>
+    </div>
+    <div class="pcard">
+      <h4 class="card-title">constexpr vs. consteval vs. constinit</h4>
+      <p>Say the initial threshold is known at build time, but the program can tune it later. Separately, a calculation might need to work both for that known threshold and for a number read at runtime.</p>
+      <ol class="steps">
+        <li><code>constexpr int twice(int n)</code> makes the function usable in a constant expression. In <code>static_assert</code> the result must be known at compile time; calling the same function on runtime input is also allowed.</li>
+        <li><code>consteval int reading_limit(int n)</code> is an <b>immediate function</b>. A direct call from ordinary code must produce a constant expression; it cannot use a number read at runtime.</li>
+        <li><code>constinit</code> requires <b>static initialization</b> for a variable with static or thread storage duration, so it doesn't have to wait for dynamic initialization. It doesn't make the variable <code>const</code>.</li>
+      </ol>
+      <script type="text/plain" class="card-code">constexpr int twice(int n) { return 2 * n; }  // step 1: usable at compile time and at runtime.
+consteval int reading_limit(int n) { return twice(n); }  // step 2: immediate function.
+constinit int threshold = reading_limit(21);  // step 3: static initialization, not const.
+
+int main(int argc, char**) {
+    static_assert(twice(21) == 42);
+    ++threshold;  // step 3: allowed; constinit only constrains initialization.
+    return threshold == 43 && twice(argc) >= 2 ? 0 : 1;
+}</script>
+      <div class="check"><b>Check:</b> why can <code>++threshold</code> compile even though its initial value was computed at build time? → <em><code>constinit</code> constrains initialization. Later writes are allowed because <code>threshold</code> isn't const.</em></div>
+      <details class="follow-ups">
+        <summary>If they follow up...</summary>
+        <ol class="fus">
+          <li><b>Q:</b> does <code>constexpr</code> mean the same thing on a variable? <b>A:</b> a <code>constexpr</code> variable must have a constant initializer and is const. A <code>constexpr</code> function can also be called at runtime.</li>
+          <li><b>Q:</b> what happens if you replace <code>twice(argc)</code> with <code>reading_limit(argc)</code>? <b>A:</b> it fails to compile because <code>argc</code> is runtime input and that call must be a constant expression.</li>
+          <li><b>Q:</b> can <code>constinit</code> help with initialization across source files? <b>A:</b> yes, for a variable that can be statically initialized: its initialization no longer depends on the order of dynamic initializers.</li>
+        </ol>
+      </details>
+    </div>
+      </div>
+    </div>
+
+    <div class="pgroup" id="primer-objects">
+      <div class="gtitle">core C++ — object model</div>
+      <div class="gdesc">How the language describes objects: types, memory layout, and polymorphism.</div>
+      <div class="primer">
+    <div class="pcard">
+      <h4 class="card-title">the object model</h4>
+      <p>A pointer can still contain an address even when there is nothing safe to read there. The object model tells you what object occupies storage, when it exists, and how you may access it.</p>
+      <ol class="steps">
+        <li><b>Storage</b> is memory for an object. <b>Lifetime</b> is the interval during which the object exists there. After <code>d</code> goes out of scope, reading it through an old pointer is a dangling access.</li>
+        <li>While <code>d</code> is alive, <code>*pointer</code> accesses it as a <code>double</code>. A cast that produces a <code>float*</code> changes the pointer's type but doesn't turn the <code>double</code> object into a <code>float</code>; reading it that way violates the type-access rules.</li>
+        <li><code>std::bit_cast&lt;To&gt;(value)</code> from <code>&lt;bit&gt;</code> makes a separate value from a representation, with size and type requirements. The example turns an <code>unsigned char</code> containing <code>42</code> into a <code>std::byte</code>, without reading the original object through a different pointer type.</li>
+      </ol>
+      <script type="text/plain" class="card-code">#include <bit>      // std::bit_cast copies the representation into a new value.
+#include <cstddef>  // std::byte represents a byte without integer arithmetic.
+
+int main() {
+    double d = 1.0;
+    // step 2: float f = *reinterpret_cast<float*>(&d); // UB: changes pointer type, not object.
+    double* pointer = &d;  // step 1: storage + lifetime; read it as its own type.
+    constexpr auto byte = std::bit_cast<std::byte>(static_cast<unsigned char>(42));  // step 3.
+    static_assert(byte == std::byte{42});
+    return *pointer == 1.0 ? 0 : 1;
+}</script>
+      <div class="cost"><b>Cost / pitfall:</b> the optimizer is entitled to assume the object model holds, so UB-compiling code can pass Debug and misbehave in Release (or vice versa) — "it ran" is not evidence.</div>
+      <div class="check"><b>Check:</b> would changing the pointer cast to a different pointer type convert the number? → <em>No. Use a numeric conversion such as <code>static_cast&lt;float&gt;(d)</code> to create a new floating-point value.</em></div>
+      <details class="follow-ups">
+        <summary>If they follow up...</summary>
+        <ol class="fus">
+          <li><b>Q:</b> UB vs "unspecified behavior"? <b>A:</b> UB imposes no requirements. Unspecified behavior allows a choice among defined alternatives, such as which of two ordinary function arguments is evaluated first.</li>
+          <li><b>Q:</b> can you inspect the representation of a <code>double</code> without treating it as another number? <b>A:</b> yes. <code>char</code>, <code>unsigned char</code>, and <code>std::byte</code> may access object representations.</li>
+          <li><b>Q:</b> why does the optimizer get to assume strict aliasing? <b>A:</b> because then it may keep values in registers and skip reloads between accesses — code that violates aliasing breaks that assumption, which is exactly why Debug passes and Release breaks.</li>
+          <li><b>Q:</b> how does <code>std::bit_cast</code> differ from a pointer cast? <b>A:</b> <code>bit_cast</code> produces a separate value; the source and destination types must be trivially copyable and the same size, and the representation must support the result. Casting a pointer doesn't create a new object at its address.</li>
+        </ol>
+      </details>
+    </div>
+    <div class="pcard">
+      <h4 class="card-title">virtual functions &amp; the vtable</h4>
+      <p>If a drawing tool holds a reference to a generic shape, <code>sides()</code> should still give <code>3</code> for a triangle. The reference type tells you which operations are available; the actual shape decides which implementation runs.</p>
+      <ol class="steps">
+        <li>In <code>const Base&amp; shape = triangle</code>, the reference is declared as <code>Base</code>, but the object's <b>dynamic type</b> is <code>Triangle</code>. <code>virtual</code> makes <code>shape.sides()</code> call <code>Triangle::sides()</code>.</li>
+        <li>A typical implementation stores the targets in a <b>vtable</b> and keeps a hidden <b>vptr</b> in the object. C++ specifies the dispatch behavior; the table and pointer are implementation details.</li>
+        <li>For ordinary <code>delete</code> through a base pointer that points to a derived object, the base needs a <b>virtual destructor</b>. Otherwise the behavior is undefined.</li>
+      </ol>
+      <script type="text/plain" class="card-code">struct Base {
+    virtual ~Base() = default;  // step 3: virtual destructor for delete through a base.
+    virtual int sides() const { return 0; }
+};
+struct Triangle : Base {
+    int sides() const override { return 3; }
+};
+
+int main() {
+    Triangle triangle;
+    const Base& shape = triangle;  // step 1: declared Base, dynamic type Triangle.
+    return shape.sides() == 3 ? 0 : 1;  // step 2: dispatch via the vtable picks Triangle::sides.
+}</script>
+      <div class="cost"><b>Cost / pitfall:</b> the pointer can increase object size, and dispatch can require an indirect call. A compiler that knows the target can call it directly or inline it.</div>
+      <div class="check"><b>Check:</b> what would <code>shape.sides()</code> return if the base <code>sides()</code> were not virtual and <code>override</code> were removed? → <em><code>0</code>. The call would choose the base function using the reference's declared type.</em></div>
+      <details class="follow-ups">
+        <summary>If they follow up...</summary>
+        <ol class="fus">
+          <li><b>Q:</b> can the pointer size tell you the exact cost? <b>A:</b> no. Layout is implementation-dependent, and a virtual call may be devirtualized.</li>
+          <li><b>Q:</b> what if a base constructor calls a virtual member on the object under construction? <b>A:</b> it calls the base's override, because the derived part is not constructed yet. A virtual call to a pure virtual function in that situation is UB.</li>
+          <li><b>Q:</b> what are the alternatives? <b>A:</b> CRTP (the next card) picks the implementation at compile time. <code>std::variant</code> holds one of a fixed set of types, and <code>std::visit</code> selects an overload based on the active alternative at runtime.</li>
+        </ol>
+      </details>
+    </div>
+    <div class="pcard">
+      <h4 class="card-title">CRTP &amp; static polymorphism</h4>
+      <p>You want several types to share a <code>show()</code> operation, but each type supplies its own reading. If the concrete type is already known to the caller, the shared code can call that type directly.</p>
+      <ol class="steps">
+        <li>In the <b>curiously recurring template pattern (CRTP)</b>, <code>Sensor</code> derives from <code>Display&lt;Sensor&gt;</code>. The argument to the base-class template is the derived type itself.</li>
+        <li>Inside <code>Display&lt;Derived&gt;</code>, <code>this</code> is a pointer to the base subobject. <code>static_cast&lt;const Derived&amp;&gt;(*this)</code> names the enclosing derived object as long as this base belongs to a <code>Derived</code>.</li>
+        <li><code>show()</code> calls that object's <code>reading()</code> directly. The compiler chooses the member using the template argument; no virtual dispatch is needed for this call.</li>
+      </ol>
+      <script type="text/plain" class="card-code">template<class Derived>
+struct Display {
+    constexpr int show() const {
+        return static_cast<const Derived&>(*this).reading();  // step 2/3: name derived, call directly.
+    }
+};
+
+struct Sensor : Display<Sensor> {  // step 1: CRTP — the base takes the derived type.
+    constexpr int reading() const { return 42; }
+};
+
+int main() {
+    static_assert(Sensor{}.show() == 42);
+}</script>
+      <div class="check"><b>Check:</b> could <code>Display&lt;Sensor&gt;</code> and <code>Display&lt;OtherSensor&gt;</code> serve as one common base type for a container? → <em>No. They are different instantiations. Use a common virtual base or a type-erased wrapper if you need one runtime type.</em></div>
+      <details class="follow-ups">
+        <summary>If they follow up...</summary>
+        <ol class="fus">
+          <li><b>Q:</b> can you safely call <code>Display&lt;Sensor&gt;{}.show()</code>? <b>A:</b> no. The cast assumes it is operating on the base subobject of a real <code>Sensor</code>; a standalone <code>Display&lt;Sensor&gt;</code> is not one.</li>
+          <li><b>Q:</b> when is this pattern useful? <b>A:</b> when the base supplies common behavior using operations furnished by the derived type, with no need for a single common runtime base.</li>
+        </ol>
+      </details>
+    </div>
+    <div class="pcard">
+      <h4 class="card-title">type erasure</h4>
+      <p>One source measures a reading; another returns a fallback value. They may be different C++ types, but the caller should only need to know how to ask for an <code>int</code>.</p>
+      <ol class="steps">
+        <li><code>std::function&lt;int()&gt;</code> from <code>&lt;functional&gt;</code> stores a callable that takes no arguments and returns an <code>int</code>-compatible result. The caller sees that signature instead of the callable's concrete type.</li>
+        <li>The wrapper still knows how to invoke and destroy what it holds. A typical implementation saves operations for the stored type when it constructs the wrapper.</li>
+        <li><code>std::any</code> from <code>&lt;any&gt;</code> takes the idea in a different direction: it can store a copyable value, but you need <code>std::any_cast&lt;T&gt;</code> to recover the value as its actual stored type.</li>
+      </ol>
+      <script type="text/plain" class="card-code">#include <any>         // std::any, std::any_cast
+#include <functional>  // std::function
+
+int fallback() { return 40; }
+
+int main() {
+    const int measured = 42;
+    std::function<int()> read = [measured] { return measured; };  // step 1: signature int().
+    std::any saved = read();
+    read = fallback;  // step 1/2: same signature, different target.
+    const int* first = std::any_cast<int>(&saved);  // step 3: recover the stored type.
+    return first && *first == 42 && read() == 40 ? 0 : 1;
+}</script>
+      <div class="check"><b>Check:</b> why can <code>read()</code> still be called the same way after <code>read = fallback</code>? → <em>Both targets support the signature <code>int()</code>. The wrapper changes which target it invokes.</em></div>
+      <details class="follow-ups">
+        <summary>If they follow up...</summary>
+        <ol class="fus">
+          <li><b>Q:</b> does a type-erased call always allocate? <b>A:</b> no. A wrapper can store some targets internally. The invocation may still need an indirect call.</li>
+          <li><b>Q:</b> what if <code>saved</code> contains a <code>double</code> and you ask for <code>int</code>? <b>A:</b> <code>any_cast&lt;int&gt;(&amp;saved)</code> returns null; the value form <code>any_cast&lt;int&gt;(saved)</code> throws <code>std::bad_any_cast</code>. Neither converts the <code>double</code>.</li>
+          <li><b>Q:</b> when would you prefer <code>std::variant</code>? <b>A:</b> when you can list all allowed alternatives in advance. With <code>std::any</code>, the set of possible stored types is open.</li>
+        </ol>
+      </details>
+    </div>
+      </div>
+    </div>
+
+    <div class="pgroup" id="primer-library">
+      <div class="gtitle">core C++ — standard library</div>
+      <div class="gdesc">The containers, algorithms, and smart pointers you should reach for by default.</div>
+      <div class="primer">
+    <div class="pcard">
+      <h4 class="card-title">containers &amp; complexity</h4>
+      <p>Do you ask for the third reading, for yesterday's reading by ID, or for all readings in ID order? Choose a container based on the question you ask most often.</p>
+      <ol class="steps">
+        <li><code>std::vector&lt;int&gt;</code> from <code>&lt;vector&gt;</code> stores readings contiguously. Indexing by position takes constant time, written O(1). Appending is also constant time on average across a sequence of appends, even though some appends grow and relocate the buffer.</li>
+        <li><code>std::map&lt;int, int&gt;</code> from <code>&lt;map&gt;</code> associates a key with a value and visits entries in key order. Looking up a key takes logarithmic time, O(log n), where <code>n</code> is the number of entries.</li>
+        <li><code>std::unordered_map&lt;int, int&gt;</code> from <code>&lt;unordered_map&gt;</code> also looks up a key, using its hash to choose a bucket. Lookup is O(1) on average but can be O(n) if many keys collide; iteration has no sorted order.</li>
+      </ol>
+      <script type="text/plain" class="card-code">#include <map>
+#include <unordered_map>
+#include <vector>
+
+int main() {
+    const std::vector<int> readings{42, 39};  // step 1: contiguous, O(1) indexing.
+    const std::map<int, int> sorted{{7, 42}, {3, 39}};  // step 2: key order, O(log n).
+    const std::unordered_map<int, int> by_id{{7, 42}, {3, 39}};  // step 3: hash, O(1), no order.
+    return readings[0] == 42 && sorted.begin()->first == 3
+        && by_id.at(7) == 42 ? 0 : 1;
+}</script>
+      <div class="check"><b>Check:</b> which container makes <code>begin()-&gt;first</code> reliably return the smallest key? → <em>The map; the unordered map does not sort its keys.</em></div>
+      <details class="follow-ups">
+        <summary>If they follow up...</summary>
+        <ol class="fus">
+          <li><b>Q:</b> why is <code>push_back</code> amortised-O(1) but not worst-case-O(1)? <b>A:</b> growing reallocates and move/copies every element — that one operation is O(n), but it happens geometrically less often, so the average cost per push is O(1); a single push can still be O(n).</li>
+          <li><b>Q:</b> why use <code>at(7)</code> for the lookup? <b>A:</b> <code>at</code> accesses an existing value or throws when the key is missing. <code>operator[]</code> on a mutable map can insert a missing key.</li>
+          <li><b>Q:</b> why does <code>vector</code> invalidate iterators on <code>push_back</code> but <code>unordered_map</code> keeps references valid across a rehash? <b>A:</b> vector moves elements into a new buffer, so every reference/iterator into the old buffer dangles; unordered_map keeps nodes (each element separately allocated), so references stay valid — only iterators (bucket order) change.</li>
+          <li><b>Q:</b> does <code>std::vector&lt;bool&gt;</code> give you a <code>bool&amp;</code>? <b>A:</b> no. This specialization can pack values into bits and use a proxy object that reads or writes an individual bit.</li>
+        </ol>
+      </details>
+    </div>
+    <div class="pcard">
+      <h4 class="card-title">smart pointers</h4>
+      <p>Before passing a pointer around, decide who is responsible for deleting its object. Ownership can stay with one caller, be shared, or be absent from a pointer that merely observes.</p>
+      <ol class="steps">
+        <li><code>&lt;memory&gt;</code> provides <code>std::make_unique&lt;T&gt;(...)</code>, which creates an object with one <code>std::unique_ptr&lt;T&gt;</code> owner. Moving the owner transfers that responsibility.</li>
+        <li>A <code>std::shared_ptr&lt;T&gt;</code> shares responsibility through a <b>control block</b>. Copying the pointer adds an owner, and the last owner to release it destroys the object.</li>
+        <li>A <code>std::weak_ptr&lt;T&gt;</code> is an observer. <code>lock()</code> tries to acquire a shared owner: it succeeds while the object still has an owner and returns an empty pointer once ownership expires.</li>
+      </ol>
+      <script type="text/plain" class="card-code">#include <memory>   // make_unique, shared_ptr, weak_ptr
+#include <utility>  // std::move lets the shared_ptr constructor take ownership.
+
+int main() {
+    auto only = std::make_unique<int>(42);         // step 1: a single owner.
+    std::shared_ptr<int> owner = std::move(only);  // step 2: shared ownership via a control block.
+    std::weak_ptr<int> watch = owner;              // step 3: observer, no ownership.
+    const bool could_read = watch.lock() == owner; // step 3: lock acquires a shared owner.
+    owner.reset();
+    return !only && could_read && !watch.lock() ? 0 : 1;
+}</script>
+      <p><b>Choosing an observer.</b> Use a raw pointer <code>T*</code> for a
+         borrow whose lifetime is guaranteed elsewhere, such as a synchronous
+         call where the caller keeps the object alive until the call returns.
+         The pointer carries an address; it does not become null when the
+         object dies.</p>
+      <p>Use <code>std::weak_ptr&lt;T&gt;</code> when a shared object's lifetime
+         may end before the observer uses it, such as a callback that runs
+         later. <code>lock()</code> checks for a remaining owner and acquires
+         shared ownership in one operation. Keep the returned
+         <code>shared_ptr</code> for the whole access; if it is empty, skip
+         the access. In the example, the first <code>lock()</code> succeeds,
+         and its temporary owner is released at the end of that statement.
+         After <code>owner.reset()</code> there is no owner left, so the second
+         <code>lock()</code> returns empty.</p>
+      <div class="check"><b>Check:</b> why is the second <code>lock()</code> empty even though <code>watch</code> still exists? → <em>The observer keeps no ownership. <code>reset()</code> removed the last owner.</em></div>
+      <details class="follow-ups">
+        <summary>If they follow up...</summary>
+        <ol class="fus">
+          <li><b>Q:</b> what if two objects each hold a <code>shared_ptr</code> to the other? <b>A:</b> their ownership counts may never reach zero. Make a non-owning relationship, such as a back-reference, a <code>weak_ptr</code>.</li>
+          <li><b>Q:</b> can a weak observer keep memory allocated? <b>A:</b> it can keep the control block alive. When <code>std::make_shared&lt;T&gt;</code> combines the object and control block in one allocation, that allocation can stay reserved even after the object's destructor runs.</li>
+          <li><b>Q:</b> does sharing ownership make writes to the pointed-to value thread-safe? <b>A:</b> no. The ownership bookkeeping and accesses to the object are separate.</li>
+        </ol>
+      </details>
+    </div>
+    <div class="pcard">
+      <h4 class="card-title">algorithms over loops</h4>
+      <p>Two sensors report <code>42</code>. You want readings sorted by value, but tied reports should stay in arrival order. A sorting algorithm can express that requirement.</p>
+      <ol class="steps">
+        <li>An <b>iterator</b> is a position in a sequence. <code>begin()</code> and <code>end()</code> give a half-open range: the first position is included and the end position is past the last element.</li>
+        <li>The comparison function returns <code>true</code> when its first argument should precede the second. Here it only looks at the value, so the two reports of <code>42</code> compare as equivalent.</li>
+        <li><code>std::stable_sort</code> from <code>&lt;algorithm&gt;</code> preserves the arrival order of equivalent readings. <code>std::sort</code> also sorts by value but gives no guarantee about the order of ties.</li>
+      </ol>
+      <script type="text/plain" class="card-code">#include <algorithm>  // std::stable_sort
+#include <array>      // std::array<T, N>, a fixed-size sequence
+
+struct Reading { int value; char sensor; };
+
+int main() {
+    std::array<Reading, 3> data{{{42, 'B'}, {39, 'C'}, {42, 'A'}}};
+    std::stable_sort(data.begin(), data.end(), [](Reading left, Reading right) {
+        return left.value < right.value;  // step 2: true when left precedes right.
+    });  // step 3: stable keeps equal values in arrival order.
+    return data[0].sensor == 'C' && data[1].sensor == 'B'
+        && data[2].sensor == 'A' ? 0 : 1;
+}</script>
+      <div class="check"><b>Check:</b> what does stability guarantee about <code>B</code> and <code>A</code>? → <em><code>B</code> stays before <code>A</code> because they have equal values and <code>B</code> arrived first.</em></div>
+      <details class="follow-ups">
+        <summary>If they follow up...</summary>
+        <ol class="fus">
+          <li><b>Q:</b> can sorting use a linked list's iterators? <b>A:</b> <code>std::sort</code> and <code>std::stable_sort</code> both need random-access iterators, which can jump directly to an offset. <code>std::list</code> provides its own <code>sort()</code> instead.</li>
+          <li><b>Q:</b> can you pass old vector iterators after a reallocation? <b>A:</b> no. Obtain new iterators from the current buffer before calling an algorithm.</li>
+        </ol>
+      </details>
+    </div>
+    <div class="pcard">
+      <h4 class="card-title">string_view &amp; span</h4>
+      <p>If a function only needs to examine a few readings, copying the collection is unnecessary. Give it a window over the existing storage and make sure the owner stays alive.</p>
+      <ol class="steps">
+        <li><code>std::string_view</code> from <code>&lt;string_view&gt;</code> describes a sequence of characters. A string literal can back a view for the whole program; a local string generally cannot.</li>
+        <li><code>std::span&lt;const int&gt;</code> from <code>&lt;span&gt;</code> describes a contiguous sequence of integers that this view can't modify. It can refer to an array or a vector without copying the elements.</li>
+        <li>Copying either view copies its description, not the data. The owner still decides the storage lifetime, so resizing an owning vector can invalidate a span into it.</li>
+      </ol>
+      <script type="text/plain" class="card-code">#include <span>
+#include <string_view>
+
+int main() {
+    const std::string_view field = "reading";  // step 1: describes characters, no copy.
+    int readings[] = {39, 42};
+    const std::span<const int> window{readings};  // step 2: read-only window over storage.
+    readings[0] = 41;  // step 3: the owner can still change the data.
+    return field.size() == 7 && window[0] == 41 ? 0 : 1;
+}</script>
+      <div class="check"><b>Check:</b> why does <code>window[0]</code> change even though the span is read-only? → <em>It accesses the array's actual element. The array owner can still update it.</em></div>
+      <details class="follow-ups">
+        <summary>If they follow up...</summary>
+        <ol class="fus">
+          <li><b>Q:</b> what is the classic <code>string_view</code> dangling trap? <b>A:</b> building a view from a temporary <code>std::string</code> (e.g. returning a <code>string_view</code> of a local string) — the view does not extend the temporary's lifetime, so it dangles the moment the temporary dies.</li>
+          <li><b>Q:</b> can a <code>string_view</code> be built from a non-null-terminated buffer? <b>A:</b> yes — from <code>(ptr, len)</code> or from a <code>std::string</code>; unlike C strings, no NUL terminator is required.</li>
+          <li><b>Q:</b> is there a <code>string_view</code> equivalent for non-contiguous ranges? <b>A:</b> no — <code>span</code> requires contiguous storage; for a general range use the range itself (a <code>begin</code>/<code>end</code> pair) — range-based algorithms accept it directly.</li>
+        </ol>
+      </details>
+    </div>
+      </div>
+    </div>
+
+    <div class="pgroup" id="primer-modern">
+      <div class="gtitle">modern library features (C++20–26)</div>
+      <div class="gdesc">The chapter-specific machinery — each one gets its own chapter below.</div>
+      <div class="primer">
+    <div class="pcard">
+      <h4 class="card-title">concepts</h4>
+      <p>A generic <code>sum</code> should accept values you can add. Without a constraint, the compiler may only discover the problem when it tries to compile the function body for an unsuitable type.</p>
+      <ol class="steps">
+        <li>A <b>concept</b> gives a name to a compile-time test on a type. <code>Addable&lt;T&gt;</code> checks whether <code>a + b</code> can be formed with two expressions of type <code>T</code>.</li>
+        <li>In <code>requires(T a, T b) { a + b; }</code>, <code>a</code> and <code>b</code> are placeholders. The compiler checks the expression for validity; it doesn't create the objects or run an addition.</li>
+        <li><code>template&lt;Addable T&gt;</code> applies that test while choosing a function. If the test fails, that overload is not a candidate.</li>
+      </ol>
+      <script type="text/plain" class="card-code">template<class T>
+concept Addable = requires(T a, T b) { a + b; };  // step 1/2: names the compile-time test.
+
+template<Addable T>  // step 3: only Addable types are candidates.
+constexpr auto sum(T a, T b) { return a + b; }
+
+struct ReadingId { int value; };
+
+int main() {
+    static_assert(Addable<int> && !Addable<ReadingId>);
+    static_assert(sum(40, 2) == 42);
+}</script>
+      <div class="check"><b>Check:</b> does <code>ReadingId</code> pass just because its member <code>value</code> is an <code>int</code>? → <em>No. The test asks whether two whole <code>ReadingId</code> objects can be added; the struct doesn't define that operation.</em></div>
+      <details class="follow-ups">
+        <summary>If they follow up...</summary>
+        <ol class="fus">
+          <li><b>Q:</b> how does this compare with SFINAE? <b>A:</b> substitution failure is not an error (SFINAE) can also drop unsuitable overloads. A named constraint states the requirement directly and can make a failure easier to diagnose.</li>
+          <li><b>Q:</b> does this concept guarantee the result is also <code>T</code>? <b>A:</b> no. It only tests the expression. That's why the example lets <code>auto</code> deduce the result type.</li>
+          <li><b>Q:</b> does passing a concept prove the operation behaves as intended? <b>A:</b> no. For example, a comparator can return <code>bool</code> for every pair and still return <code>true</code> when comparing an element with itself. <a href="https://github.com/ZiluTian/concepts-in-cpp/blob/main/01-concepts-geometry/README.md#191-structural-concepts-a-match-is-not-a-proof-of-behavior">Chapter 01 §1.9.1</a> shows what structural checking can prove and when to add an explicit opt-in or opt-out.</li>
+        </ol>
+      </details>
+    </div>
+    <div class="pcard">
+      <h4 class="card-title">std::ranges</h4>
+      <p>To report readings above 40, you could build a second collection of matches. A range pipeline lets you describe the selection and only find matches as the caller asks for them.</p>
+      <ol class="steps">
+        <li>A <b>range</b> gives you a start and an end. The <code>readings</code> array is the source range; the <code>|</code> passes it to an adaptor from <code>&lt;ranges&gt;</code>.</li>
+        <li><code>std::views::filter(predicate)</code> wraps the source. The predicate is the function that answers “keep this reading?” When the loop begins, the filter skips <code>39</code>, yields <code>42</code>, skips <code>40</code>, and yields <code>45</code>.</li>
+        <li><code>std::ranges::to&lt;std::vector&gt;()</code> is a C++23 way to collect the view into an owning container when you do want to keep the results.</li>
+      </ol>
+      <script type="text/plain" class="card-code">#include <ranges>  // std::views::filter
+
+int main() {
+    const int readings[]{39, 42, 40, 45};  // step 1: the source range.
+    auto hot = readings | std::views::filter([](int n) { return n > 40; });  // step 2: lazy filter.
+    int total = 0;
+    for (int value : hot) total += value;  // step 2: finds matches while traversing.
+    return total == 87 ? 0 : 1;
+}</script>
+      <div class="check"><b>Check:</b> does constructing <code>hot</code> create a new array containing <code>42</code> and <code>45</code>? → <em>No. The filter finds those values while traversing the original array.</em></div>
+      <details class="follow-ups">
+        <summary>If they follow up...</summary>
+        <ol class="fus">
+          <li><b>Q:</b> are all views non-owning? <b>A:</b> no. This one refers to <code>readings</code>, but views such as <code>std::ranges::owning_view</code> hold their source.</li>
+          <li><b>Q:</b> is asking for the first match always cheap? <b>A:</b> no. The filter may have to examine every source element, especially if none match.</li>
+        </ol>
+      </details>
+    </div>
+    <div class="pcard">
+      <h4 class="card-title">coroutines</h4>
+      <p>A caller wants one reading now and might ask for more later. A coroutine can pause in the middle of its body, give the caller a value, then continue from that same spot.</p>
+      <ol class="steps">
+        <li><code>std::generator&lt;int&gt;</code> from <code>&lt;generator&gt;</code> is a C++23 sequence whose values are produced on demand. Calling <code>readings()</code> creates the generator; iteration starts the body.</li>
+        <li>The first <code>co_yield</code> supplies <code>sample</code> (40) and pauses. Moving to the next element resumes just after that yield, increments <code>sample</code>, and delivers 41.</li>
+        <li>The coroutine <b>frame</b> is the state that survives a pause, including the resume point and locals needed afterward. A generator owns its coroutine state and cleans it up when destroyed.</li>
+      </ol>
+      <script type="text/plain" class="card-code">#include <generator>
+
+std::generator<int> readings() {
+    int sample = 40;
+    co_yield sample;  // step 1/2: supplies 40 and pauses.
+    ++sample;         // step 2: runs only when resumed.
+    co_yield sample;  // step 2: delivers 41 after resuming.
+}
+
+int main() {
+    auto source = readings();  // step 1: creates the generator; iteration starts the body.
+    auto it = source.begin();
+    if (*it != 40) return 1;
+    ++it;               // step 2: resumes just after the first yield.
+    return *it == 41 ? 0 : 1;
+}</script>
+      <div class="check"><b>Check:</b> if the consumer stops after <code>40</code>, does <code>++sample</code> run? → <em>No. The coroutine is paused at the first yield and will only reach the increment if resumed.</em></div>
+      <details class="follow-ups">
+        <summary>If they follow up...</summary>
+        <ol class="fus">
+          <li><b>Q:</b> does a coroutine automatically start a background thread? <b>A:</b> no. This generator runs on the thread advancing its iterator. A scheduler can arrange other execution for a task; coroutine syntax alone doesn't do it.</li>
+          <li><b>Q:</b> how does <code>co_await</code> differ from this <code>co_yield</code>? <b>A:</b> <code>co_await</code> asks an awaitable object whether to pause and how to resume; it may be ready immediately. This generator's <code>co_yield</code> hands a sample to its consumer and pauses.</li>
+          <li><b>Q:</b> does every frame require a heap allocation? <b>A:</b> no. A compiler can omit the allocation when it can safely place the coroutine state in its caller.</li>
+        </ol>
+      </details>
+    </div>
+    <div class="pcard">
+      <h4 class="card-title">consteval</h4>
+      <p>A configuration written into the program can be checked before the program ever runs. Here a positive compile-time threshold is allowed; a negative one is rejected at the call.</p>
+      <ol class="steps">
+        <li><code>consteval</code> makes <code>checked_threshold</code> an immediate function. Its direct calls in ordinary code must be evaluated as constant expressions.</li>
+        <li><code>checked_threshold(40)</code> returns normally and gives a usable constant. If you substitute <code>-1</code>, the call reaches <code>throw</code>, which makes this constant evaluation fail.</li>
+        <li>For a value typed by a user at runtime, use a runtime check instead. Chapter 04 applies the same idea to parsing a configuration string known during the build.</li>
+      </ol>
+      <script type="text/plain" class="card-code">consteval int checked_threshold(int value) {  // step 1: immediate function.
+    if (value <= 0) throw "threshold must be positive";  // step 2: -1 fails constant evaluation.
+    return value;
+}
+
+int main() {
+    constexpr int threshold = checked_threshold(40);  // step 2: returns a usable constant.
+    static_assert(threshold == 40);
+    // checked_threshold(-1);  // step 2/3: uncomment to see the compile-time rejection.
+}</script>
+      <div class="check"><b>Check:</b> could a runtime <code>try</code>/<code>catch</code> recover from the commented-out call? → <em>No. The program fails to compile because the call can't produce a constant expression.</em></div>
+      <details class="follow-ups">
+        <summary>If they follow up...</summary>
+        <ol class="fus">
+          <li><b>Q:</b> can a <code>constexpr</code> function do the same validation? <b>A:</b> yes in a context that requires a constant expression, such as this initializer. <code>consteval</code> also requires constant evaluation at direct calls that would otherwise be allowed to run at runtime.</li>
+          <li><b>Q:</b> what's the cost of validating a large configuration during compilation? <b>A:</b> it adds build work and may hit compiler limits on evaluation steps or recursion.</li>
+        </ol>
+      </details>
+    </div>
+    <div class="pcard">
+      <h4 class="card-title">std::expected&lt;T,E&gt;</h4>
+      <p>If a sensor reading can be negative, <code>-1</code> can't safely mean both “a real reading” and “failed.” The return value needs two distinguishable states.</p>
+      <ol class="steps">
+        <li><code>std::expected&lt;T, E&gt;</code> from <code>&lt;expected&gt;</code> holds either a success value of type <code>T</code> or an error of type <code>E</code>. Here the two types are <code>int</code> and <code>ReadingError</code>.</li>
+        <li>Returning <code>value</code> puts the result in its success state. Returning <code>std::unexpected(ReadingError::out_of_range)</code> puts it in its error state.</li>
+        <li>Test <code>has_value()</code> before using <code>*result</code> for the reading. If the result holds an error, use <code>error()</code> to see why.</li>
+      </ol>
+      <script type="text/plain" class="card-code">#include <expected>  // std::expected, std::unexpected
+
+enum class ReadingError { out_of_range };
+
+std::expected<int, ReadingError> validate(int value) {  // step 1: success int or error.
+    if (value < -60 || value > 70)
+        return std::unexpected(ReadingError::out_of_range);  // step 2: error state.
+    return value;  // step 2: success state.
+}
+
+int main() {
+    const auto cold = validate(-1);
+    const auto invalid = validate(100);
+    return cold.has_value() && *cold == -1 && !invalid.has_value()  // step 3: test before use.
+        && invalid.error() == ReadingError::out_of_range ? 0 : 1;
+}</script>
+      <div class="check"><b>Check:</b> why are <code>-1</code> and <code>100</code> distinguishable? → <em><code>-1</code> is stored as an integer success value. <code>100</code> produces a result in the error state with a named reason.</em></div>
+      <details class="follow-ups">
+        <summary>If they follow up...</summary>
+        <ol class="fus">
+          <li><b>Q:</b> <code>expected</code> vs <code>optional</code>? <b>A:</b> <code>std::optional&lt;T&gt;</code> from <code>&lt;optional&gt;</code> says value or no value. <code>expected</code> carries a reason when there is no successful result.</li>
+          <li><b>Q:</b> what if the caller skips the check? <b>A:</b> the compiler doesn't force a check. <code>value()</code> throws <code>std::bad_expected_access&lt;E&gt;</code> on error; dereferencing with <code>*</code> requires the success state and is not a throwing accessor.</li>
+          <li><b>Q:</b> how do you chain another operation? <b>A:</b> <code>transform(f)</code> maps a success value, <code>and_then(f)</code> calls a function that returns another <code>expected</code>, and <code>or_else(f)</code> handles the error branch.</li>
+        </ol>
+      </details>
+    </div>
+    <div class="pcard">
+      <h4 class="card-title">strong types (newtypes)</h4>
+      <p>Adding a distance to a duration makes no sense, but if both are plain <code>double</code>, the compiler can't tell them apart.</p>
+      <ol class="steps">
+        <li><code>Meters</code> and <code>Seconds</code> are separate types even though both store a <code>double</code>. The names now carry meaning that the compiler can use.</li>
+        <li><code>operator+(Meters left, Meters right)</code> defines that one combination. It adds the two underlying numbers and wraps the result back into <code>Meters</code>.</li>
+        <li>With no overload for mixed units and no implicit conversion between them, <code>distance + duration</code> has no matching operation.</li>
+      </ol>
+      <script type="text/plain" class="card-code">struct Meters { double value; };  // step 1: distinct types storing a double.
+struct Seconds { double value; };
+
+constexpr Meters operator+(Meters left, Meters right) {  // step 2: defines that one combination.
+    return Meters{left.value + right.value};
+}
+
+int main() {
+    constexpr Meters distance = Meters{40} + Meters{2};
+    static_assert(distance.value == 42);
+    // auto mixed = distance + Seconds{2};  // step 3: no matching operator.
+}</script>
+      <div class="check"><b>Check:</b> why doesn't C++ add <code>Seconds{2}.value</code> for you? → <em>The expression passes a <code>Seconds</code> object. Access to its member or any conversion must be explicitly requested or defined.</em></div>
+      <details class="follow-ups">
+        <summary>If they follow up...</summary>
+        <ol class="fus">
+          <li><b>Q:</b> does the compiler insert a runtime units check? <b>A:</b> no. Overload selection rejects unsuitable types at compile time. The wrapper does not guarantee a particular object size or binary layout.</li>
+          <li><b>Q:</b> how do you stop implicit conversions? <b>A:</b> make the constructor <code>explicit</code>, expose a named accessor, and define operators only where they are meaningful — never convert implicitly back to the underlying type.</li>
+          <li><b>Q:</b> newtype vs enum? <b>A:</b> a scoped <code>enum class</code> gives a distinct type but carries no operations or data; a newtype wraps a value and can define the full operator set — enums for fixed named constants, newtypes for quantities.</li>
+        </ol>
+      </details>
+    </div>
+    <div class="pcard">
+      <h4 class="card-title">atomics &amp; memory order</h4>
+      <p>One thread fills in a reading and another consumes it. The consumer has to learn that the reading is ready before accessing the non-atomic value.</p>
+      <ol class="steps">
+        <li><code>std::atomic&lt;bool&gt;</code> from <code>&lt;atomic&gt;</code> provides atomic operations on the <code>ready</code> flag. That alone doesn't protect the separate integer <code>reading</code>.</li>
+        <li>The producer writes <code>42</code> and then uses a <b>release store</b> on <code>ready</code>. The consumer repeats an <b>acquire load</b> until it observes the <code>true</code> from that store.</li>
+        <li>When the acquire sees the released value, the two operations synchronize. The earlier <code>reading = 42</code> is ordered before the consumer's later read of <code>reading</code>.</li>
+      </ol>
+      <script type="text/plain" class="card-code">#include <atomic>  // std::atomic, memory-order constants
+#include <thread>  // std::jthread, std::this_thread::yield
+
+int main() {
+    int reading = 0;                 // step 1: a non-atomic value that needs ordering.
+    std::atomic<bool> ready{false};  // step 1: the atomic flag alone doesn't protect reading.
+    std::jthread producer([&] {
+        reading = 42;
+        ready.store(true, std::memory_order_release);  // step 2: release store publishes.
+    });
+    while (!ready.load(std::memory_order_acquire))  // step 2/3: acquire load synchronizes.
+        std::this_thread::yield();
+    return reading == 42 ? 0 : 1;
+}</script>
+      <div class="check"><b>Check:</b> what breaks if both flag operations use <code>std::memory_order_relaxed</code>? → <em>The flag is still atomic, but it no longer establishes the ordering needed to read the separate integer without a data race.</em></div>
+      <details class="follow-ups">
+        <summary>If they follow up...</summary>
+        <ol class="fus">
+          <li><b>Q:</b> why does <code>yield()</code> appear in the loop? <b>A:</b> it gives the scheduler a chance to run another thread; it doesn't publish data. The acquire load provides the ordering.</li>
+          <li><b>Q:</b> when is relaxed ordering enough? <b>A:</b> for an independent counter when you only need the update itself to be atomic, such as counting completed readings without publishing the readings.</li>
+          <li><b>Q:</b> what does <code>seq_cst</code> add? <b>A:</b> sequentially consistent operations also participate in a single total order. That doesn't turn unrelated loads and stores into a single atomic transaction.</li>
+        </ol>
+      </details>
+    </div>
+    <div class="pcard">
+      <h4 class="card-title">RAII</h4>
+      <p>A function locks a mutex and then discovers invalid data. It must unlock the mutex whether it returns normally, returns early, or throws.</p>
+      <ol class="steps">
+        <li><b>Resource Acquisition Is Initialization (RAII)</b> ties responsibility for a resource to an object's lifetime. Here <code>std::lock_guard</code>, from <code>&lt;mutex&gt;</code>, locks a <code>std::mutex</code> when the guard is created.</li>
+        <li>At the closing brace, or if a return or exception leaves the scope, the fully constructed guard is destroyed. Its destructor unlocks the mutex.</li>
+        <li>Declare the guard where the protection is needed. A lock guard around the whole function would also protect work that doesn't use the shared data.</li>
+      </ol>
+      <script type="text/plain" class="card-code">#include <mutex>  // std::mutex, std::lock_guard
+
+bool store(std::mutex& mutex, int& reading, int value) {
+    std::lock_guard guard(mutex);  // step 1: locks on creation (RAII).
+    if (value > 70) return false;  // step 2: early return still destroys the guard -> unlocks.
+    reading = value;
+    return true;
+}
+
+int main() {
+    std::mutex mutex;
+    int reading = 0;
+    return !store(mutex, reading, 100) && store(mutex, reading, 42)
+        && reading == 42 ? 0 : 1;
+}</script>
+      <div class="check"><b>Check:</b> why can the second <code>store</code> acquire the same mutex? → <em>The early return in the first call destroyed its guard and released the lock.</em></div>
+      <details class="follow-ups">
+        <summary>If they follow up...</summary>
+        <ol class="fus">
+          <li><b>Q:</b> can you move a <code>std::lock_guard</code>? <b>A:</b> no. It is neither movable nor copyable. Some other RAII owners are movable, including <code>std::unique_ptr</code>.</li>
+          <li><b>Q:</b> what happens if a constructor fails halfway through? <b>A:</b> already-constructed members are destroyed, but the enclosing object's destructor does not run. Ownership in those members can still release resources already acquired.</li>
+          <li><b>Q:</b> does unlocking restore an interrupted update? <b>A:</b> no. Cleanup and rollback are separate. If an operation must leave state unchanged on failure, prepare the update first and commit it only when it can succeed.</li>
+        </ol>
+      </details>
+    </div>
+      </div>
+    </div>
+  </div>
+</section>
+<template id="deck-controls">
+  <div class="deck-controls">
+    <label>Jump to card <select></select></label>
+  </div>
+  <div class="deck-navigation">
+    <p class="deck-progress" role="status"></p>
+    <div class="deck-buttons">
+      <button type="button" class="deck-prev">← Previous</button>
+      <button type="button" class="deck-next">Next →</button>
+    </div>
+  </div>
+</template>
+</main>
+<footer>
+  <div class="wrap foot">
+    <div class="sig">concepts-in-cpp · a study book, built &amp; verified on MSVC 14.44</div>
+    <div class="links">
+      <a href="https://github.com/ZiluTian/concepts-in-cpp" target="_blank" rel="noopener">repository</a>
+      <a href="https://github.com/ZiluTian/concepts-in-cpp/blob/main/README.md" target="_blank" rel="noopener">README</a>
+      <a href="https://github.com/ZiluTian/concepts-in-cpp/stargazers" target="_blank" rel="noopener">stars</a>
+    </div>
+  </div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="site.js"></script>
+</body>
+</html>

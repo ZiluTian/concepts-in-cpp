@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>dictionary :: concepts-in-cpp</title>
+<meta name="description" content="Every important standard name and keyword, defined in one sentence with the signature to remember: the names interviewers ask by name." />
+<meta name="theme-color" content="#0b0f17" />
+<meta property="og:title" content="dictionary :: concepts-in-cpp" />
+<meta property="og:description" content="Every important name, defined: one sentence and the signature to remember." />
+<meta property="og:type" content="website" />
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b0f17'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='16' font-weight='bold' fill='%2322d3ee' text-anchor='middle'%3E%2B%2B%3C/text%3E%3C/svg%3E" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,700;0,800;1,400&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<div class="bg"></div>
+<div class="grid-overlay"></div>
+<div class="scanlines"></div>
+
+<nav>
+  <div class="wrap nav-in">
+    <div class="brand">
+      <span class="dot"></span>
+      <span class="path">~/</span><b>concepts-in-cpp</b>
+    </div>
+    <div class="nav-links">
+      <a href="index.html">front</a>
+      <a href="primer.html">primer</a>
+      <a href="dictionary.html">dictionary</a>
+      <a href="chapters.html">chapters</a>
+      <a href="index.html#notes">field-notes</a>
+      <a class="gh" href="https://github.com/ZiluTian/concepts-in-cpp" target="_blank" rel="noopener">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+    </div>
+  </div>
+</nav>
+
+<main id="main" tabindex="-1">
+<section class="wrap" id="dict">
+  <div class="sec-head">
+    <div class="lbl">the dictionary</div>
+    <h2>Every important name, defined.</h2>
+    <p>The primer names a lot of standard entities and keywords. Here is each one: a
+       one-sentence definition and the signature to remember. Interviewers ask about
+       these by name — "what does <code>reinterpret_cast</code> actually do?" — so know
+       them cold.</p>
+  </div>
+  <div class="dict" id="dictionary-deck">
+    <div class="dentry">
+      <span class="dcat">cast</span>
+      <div class="dterm">reinterpret_cast&lt;T&gt;(v)</div>
+      <p>Reinterprets v's bits as a pointer/reference of type T with no conversion;
+         well-defined only where T may alias the source's storage, else UB. For punning
+         values, prefer std::bit_cast.</p>
+      <code class="sig">float f = *reinterpret_cast&lt;float*&gt;(&amp;d); // UB when d is double</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">cast</span>
+      <div class="dterm">static_cast&lt;T&gt;(v)</div>
+      <p>The compile-time cast for well-defined conversions: numeric conversions,
+         base&amp;&lt;-&gt;derived within a known hierarchy, void*-&gt;T. No runtime check;
+         you assert correctness.</p>
+      <code class="sig">Derived* d = static_cast&lt;Derived*&gt;(base);</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">cast</span>
+      <div class="dterm">dynamic_cast&lt;T&gt;(v)</div>
+      <p>Runtime-checked cast through polymorphic types via RTTI. Pointer form returns
+         nullptr on mismatch; reference form throws std::bad_cast. Costs a vtable walk.</p>
+      <code class="sig">Derived* d = dynamic_cast&lt;Derived*&gt;(base); // nullptr if not</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">cast</span>
+      <div class="dterm">const_cast&lt;T&gt;(v)</div>
+      <p>Adds or removes cv-qualifiers. Only legitimate use: casting away const from an
+         object that was never const; through a truly const object it is UB.</p>
+      <code class="sig">auto&amp; m = const_cast&lt;int&amp;&gt;(ci); // UB to write if ci const</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: function</span>
+      <div class="dterm">std::bit_cast&lt;T&gt;(v)</div>
+      <p>C++20: copies the bit pattern of a trivially-copyable source object into a
+         same-size target type. The defined alternative to reinterpret_cast for value puns.</p>
+      <code class="sig">int bits = std::bit_cast&lt;int&gt;(f); // same size, trivially copyable</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">constexpr</div>
+      <p>A permission: this function/object may be evaluated at compile time; a
+         constexpr function may also be called at runtime with runtime arguments.</p>
+      <code class="sig">constexpr int square(int x){ return x*x; }</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">consteval</div>
+      <p>C++20 "immediate function": every call MUST be a constant expression. A call
+         with runtime arguments is a hard error — no runtime fallback exists.</p>
+      <code class="sig">consteval int f(int);  // f(runtime_value) = compile error</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">constinit</div>
+      <p>C++20: guarantees a variable is initialized at compile time (static
+         initialization, fixing the static-init-order fiasco) but not that it stays
+         constant — it may be mutated later.</p>
+      <code class="sig">constinit int registry = make_registry();</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">virtual</div>
+      <p>Marks a member for dispatch through the object's vtable: the override chosen is
+         the dynamic type's, at runtime. A polymorphic base needs a virtual destructor.</p>
+      <code class="sig">virtual void draw() const = 0;  // pure -&gt; abstract class</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">mutable</div>
+      <p>A member declared mutable may be modified even inside a const member function
+         (caches, mutexes, counters). It exempts only that member.</p>
+      <code class="sig">struct C { mutable std::mutex m; };</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">volatile</div>
+      <p>Every read/write of the object is observable and not optimized away — for
+         memory-mapped hardware. NOT a threading primitive: no atomicity, no ordering.</p>
+      <code class="sig">volatile std::uint32_t* reg;  // hardware register, not a lock</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">noexcept</div>
+      <p>A promise the function will not throw; violating it calls std::terminate. It
+         also drives library decisions: vector moves on reallocation only if the move is
+         noexcept.</p>
+      <code class="sig">void f() noexcept;  // throw inside -&gt; terminate</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">static</div>
+      <p>Four meanings: (1) file-scope name with internal linkage; (2) function-local
+         variable with static storage; (3) class member shared by the class, not per
+         object; (4) never in a parameter list. It does not mean "fast".</p>
+      <code class="sig">static int count = 0;  // one per class, not per object</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">inline</div>
+      <p>An ODR relaxation: the function/variable may be defined in every translation
+         unit with identical definitions. Historically a "run fast" hint; since C++11
+         only the linkage meaning survives.</p>
+      <code class="sig">inline int helper(){ return 42; }  // header-safe definition</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">extern "C"</div>
+      <p>Gives the enclosed declarations C language linkage: no name mangling, so C
+         compilers and C ABIs can link them. The bridge to C libraries.</p>
+      <code class="sig">extern "C" void c_api();  // unmangled symbol</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">auto</div>
+      <p>Deduced type — template deduction in disguise: by-value parameter rules (strips
+         top-level const and refs, decays arrays). auto&amp; / const auto&amp; / auto&amp;&amp;
+         behave like T&amp; / const T&amp; / T&amp;&amp;.</p>
+      <code class="sig">auto x = v;   // copy   auto&amp; r = v;  // reference</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">decltype / decltype(auto)</div>
+      <p>Yields the type of an expression without evaluating it: decltype(x) is T,
+         decltype(x_ref) is T&amp;, decltype((x)) adds a reference. decltype(auto) preserves
+         exactly what the expression would yield.</p>
+      <code class="sig">decltype(x.f) g;  // type of member f, exactly</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">explicit</div>
+      <p>A constructor (or conversion operator) marked explicit refuses implicit conversion:
+          Counter(2) and Counter{2} work, but Counter c = 2; is ill-formed. One-argument
+          constructors stop becoming silent conversions.</p>
+      <code class="sig">explicit Counter(int);</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">override</div>
+      <p>Declares "this member must override a virtual of the base": if no matching base
+          virtual exists — typo'd name, wrong signature, missing const — it is a compile
+          error instead of a silently new, non-overriding function.</p>
+      <code class="sig">void draw() const override;</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">final</div>
+      <p>Seals a virtual function (no further overriding) or a whole class (no further
+          derivation). Knowing a call target is final also lets the compiler devirtualize it.</p>
+      <code class="sig">struct Seal final {};  // or, inside a class: virtual void f() final;</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: function</span>
+      <div class="dterm">std::move(x)</div>
+      <p>Defined as static_cast&lt;T&amp;&amp;&gt;(x): re-casts lvalue x to an xvalue so overload
+         resolution may pick a move ctor/assign. It moves nothing by itself.</p>
+      <code class="sig">v = std::move(other);  // other left valid-but-unspecified</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: function</span>
+      <div class="dterm">std::forward&lt;T&gt;(a)</div>
+      <p>Perfect forwarding in a template: returns a with exactly the value category it
+         arrived with — lvalues stay lvalues, rvalues stay rvalues — via the deduced T.</p>
+      <code class="sig">store(std::forward&lt;T&gt;(arg));</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: function</span>
+      <div class="dterm">std::move_if_noexcept(x)</div>
+      <p>Yields an xvalue only when the move ctor is noexcept; otherwise a const lvalue
+         (copy). Containers use it so a throwing move can't destroy the old contents.</p>
+      <code class="sig">std::move_if_noexcept&lt;T&gt;(x)  // move | copy, decided by noexcept</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::unique_ptr / make_unique</div>
+      <p>Exclusive ownership of a dynamic object: move-only, destroyed when the last
+         owner dies. One raw pointer at runtime — zero overhead over T*.</p>
+      <code class="sig">std::unique_ptr&lt;Widget&gt; p = std::make_unique&lt;Widget&gt;();</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::shared_ptr / make_shared</div>
+      <p>Shared ownership via an atomic refcount; the object dies with the last owner.
+         The count is atomic, so every copy/destroy is a real memory operation.</p>
+      <code class="sig">std::shared_ptr&lt;Widget&gt; s = std::make_shared&lt;Widget&gt;();</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::weak_ptr</div>
+      <p>Non-owning observer of a shared_ptr's object; lock() returns a shared_ptr only
+         if it is still alive. The standard cure for ownership cycles.</p>
+      <code class="sig">std::weak_ptr&lt;Widget&gt; w = s;  // observe, never own</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: function</span>
+      <div class="dterm">std::exchange(obj, new)</div>
+      <p>Returns the old value of obj and stores new into it, in one expression; the
+         source ends holding new.</p>
+      <code class="sig">auto old = std::exchange(h, nullptr);</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::vector</div>
+      <p>Contiguous dynamic array: O(1) random access, amortised O(1) push_back that
+         reallocates (invalidating every iterator/reference) when full. clear() keeps
+         capacity.</p>
+      <code class="sig">std::vector&lt;int&gt; v; v.push_back(1);</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::map</div>
+      <p>Red-black tree key-&gt;value: O(log n) insert/find/erase and elements stay sorted
+         by the comparator. Iterators survive insertion.</p>
+      <code class="sig">std::map&lt;K,V&gt; m; m[k] = v;  // ord[k] = O(log n)</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::unordered_map</div>
+      <p>Hash table: O(1) average lookup (worst case O(n)), no ordering. References stay
+         valid across a rehash; iterators do not.</p>
+      <code class="sig">std::unordered_map&lt;K,V&gt; m;  // m[k] = O(1) avg</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::string_view</div>
+      <p>Non-owning (pointer, length) window over character data; cheap to pass by
+         value. Must not outlive the data it views.</p>
+      <code class="sig">void log(std::string_view s);  // no copy of the text</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::span&lt;T&gt;</div>
+      <p>Non-owning window over a contiguous sequence of T — from a container, an array,
+         or pointer+length. The generic twin of string_view.</p>
+      <code class="sig">std::span&lt;int&gt; sp(v);  // window over v's elements</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: function</span>
+      <div class="dterm">views::filter / transform / take</div>
+      <p>Lazy views: each call builds an adaptor object describing a transformation;
+         nothing runs until the range is consumed. Chain them with |.</p>
+      <code class="sig">v | views::filter(f) | views::take(3)  // describes, runs nothing</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: function</span>
+      <div class="dterm">ranges::to&lt;C&gt;()</div>
+      <p>C++23: materialises a range or view into container C. In pipe position the
+         empty () is mandatory: to&lt;std::vector&gt;() inserts the pipeline's elements.</p>
+      <code class="sig">auto out = v | pipeline | ranges::to&lt;std::vector&gt;();</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: function</span>
+      <div class="dterm">std::sort</div>
+      <p>Unstable O(n log n) comparison sort over a random-access range; equal elements
+         may be reordered.</p>
+      <code class="sig">std::sort(v.begin(), v.end());</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: function</span>
+      <div class="dterm">std::stable_sort</div>
+      <p>Sorts while preserving the relative order of equal elements; may use extra
+         memory when it can't do so in place.</p>
+      <code class="sig">std::stable_sort(v.begin(), v.end());</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::expected&lt;T,E&gt;</div>
+      <p>Holds either a T or an E, never both: check has_value() before *e or e.value().
+         The value-or-why-not alternative to exceptions for expected failures.</p>
+      <code class="sig">std::expected&lt;int, Err&gt; e = parse(s);</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::unexpected(E)</div>
+      <p>The wrapper that puts an expected into its error state carrying E; returning
+         std::unexpected(err) is how a function signals failure.</p>
+      <code class="sig">return std::unexpected(err::syntax);</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::atomic&lt;T&gt;</div>
+      <p>An indivisible object whose operations are race-free without a mutex. The
+         memory-order argument decides what neighboring threads are guaranteed to see.</p>
+      <code class="sig">std::atomic&lt;int&gt; f{0}; f.store(1, std::memory_order_release);</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: orders</span>
+      <div class="dterm">relaxed / acquire / release / seq_cst</div>
+      <p>relaxed: only this atomic's own order. release+acquire: a release store publishes
+         all prior writes to whoever acquire-loads the same atomic. seq_cst: one global
+         order — the safe default, at fence cost.</p>
+      <code class="sig">data.store(42, release); // ... flag.store(1, release); load acquire sees 42</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::scoped_lock</div>
+      <p>RAII lock over one or more mutexes, acquired deadlock-free (lock-then-back-off).
+         The default choice whenever you lock more than one mutex.</p>
+      <code class="sig">std::scoped_lock lock(m1, m2);</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::lock_guard</div>
+      <p>The simplest RAII mutex guard: locks on construction, unlocks on destruction.
+         Not movable, no early unlock.</p>
+      <code class="sig">std::lock_guard&lt;std::mutex&gt; g(m);</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::unique_lock</div>
+      <p>Deferrable RAII guard: movable, supports early unlock() and re-lock(). It is the
+         mutex type condition_variable::wait requires.</p>
+      <code class="sig">std::unique_lock&lt;std::mutex&gt; u(m); u.unlock();</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::condition_variable</div>
+      <p>Blocks a thread on a mutex until another notifies. Always wait WITH a predicate:
+         spurious wakeups exist and a predicate-less wait can miss a notify.</p>
+      <code class="sig">cv.wait(u, [&amp;]{ return ready; });  // predicate, not if</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::jthread</div>
+      <p>A joining thread: its destructor requests stop and joins, so it can't be left
+         running. Carries a std::stop_token for cooperative cancellation.</p>
+      <code class="sig">std::jthread t(worker);  // dtor: request_stop + join</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::function</div>
+      <p>Type erasure for callables: stores any copyable callable of a matching signature
+         behind an indirect call. May allocate and never inlines; a template parameter
+         keeps inlining.</p>
+      <code class="sig">std::function&lt;int()&gt; f = []{ return 1; };</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::any / any_cast&lt;T&gt;</div>
+      <p>One type-erased value of any copy-constructible type; any_cast&lt;T&gt; recovers the
+         T or throws std::bad_any_cast when the stored type differs.</p>
+      <code class="sig">std::any a = 3.14; int i = std::any_cast&lt;int&gt;(a); // throws if wrong</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: function</span>
+      <div class="dterm">std::from_chars</div>
+      <p>Allocation-free numeric parsing from a character range into a number; returns a
+         {ptr, ec} result struct. Does not accept a leading '+' for integers.</p>
+      <code class="sig">auto [p, ec] = std::from_chars(b, e, out);</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">std:: type</span>
+      <div class="dterm">std::generator&lt;T&gt;</div>
+      <p>C++23 pull-based coroutine generator: co_yield hands out values lazily; the
+         range-for driver resumes it one value at a time.</p>
+      <code class="sig">std::generator&lt;int&gt; g(){ for(;;) co_yield i++; }</code>
+    </div>
+  </div>
+</section>
+
+<template id="deck-controls">
+  <div class="deck-controls">
+    <label>Jump to card <select></select></label>
+  </div>
+  <div class="deck-navigation">
+    <p class="deck-progress" role="status"></p>
+    <div class="deck-buttons">
+      <button type="button" class="deck-prev">← Previous</button>
+      <button type="button" class="deck-next">Next →</button>
+    </div>
+  </div>
+</template>
+</main>
+<footer>
+  <div class="wrap foot">
+    <div class="sig">concepts-in-cpp · a study book, built &amp; verified on MSVC 14.44</div>
+    <div class="links">
+      <a href="https://github.com/ZiluTian/concepts-in-cpp" target="_blank" rel="noopener">repository</a>
+      <a href="https://github.com/ZiluTian/concepts-in-cpp/blob/main/README.md" target="_blank" rel="noopener">README</a>
+      <a href="https://github.com/ZiluTian/concepts-in-cpp/stargazers" target="_blank" rel="noopener">stars</a>
+    </div>
+  </div>
+</footer>
+
+<script src="site.js"></script>
+</body>
+</html>
