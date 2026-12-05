@@ -1051,8 +1051,8 @@ int main() {
 
 ## Interview rehearsal
 
-These prompts adapt the *C++ Interview Preparation Guide*'s quick-reference
-questions. Answer aloud before opening the suggested chapters.
+One question per prompt. Answer each aloud, then check the answer and the
+suggested chapters.
 
 ### Modern C++ by version
 
@@ -1064,24 +1064,74 @@ questions. Answer aloud before opening the suggested chapters.
    - **C++23:** `std::expected`, `std::generator`, `std::mdspan`, `std::ranges::to`.
    - **C++26:** `std::inplace_vector`, `std::hive`, static reflection.
      Check feature support on the compiler and standard library you plan to use.
+
+   *Answer:* This is a drill, not a recall. A strong answer names the problem
+   each feature solves, gives a short example, names one cost, and says when
+   you would choose something else. Worked example — concepts (C++20):
+   problem: template errors are unreadable; example: a concept or `requires`
+   clause; cost: extra compile-time checks and possible ambiguity; choose
+   something else: a plain function when no type parameter is needed. Verify
+   C++26 support on your toolchain before promising it.
 2. **Separate the language feature from the library facility.** What did
    C++20 coroutines make possible, and what does C++23's `std::generator`
    add? When would a direct loop be simpler?
+
+   *Answer:* Coroutines are a language feature: functions that can suspend
+   with `co_await`/`co_yield`/`co_return` and resume later, with locals in a
+   heap-allocated frame. `std::generator` is a C++23 library type built on
+   coroutines: it exposes the suspended function as a lazy, single-pass range
+   you can loop over and pipe into ranges. The library layer adds the range
+   protocol and handle lifetime management. A direct loop is simpler when the
+   sequence needs no suspension — it avoids the frame allocation.
 3. **Defend one trade-off.** If you say a feature is cheaper, identify what
    it avoids (a copy, allocation, or runtime dispatch) and what the caller
    still has to do. How would you verify the claim?
+
+   *Answer:* Checklist for the claim: what it avoids (a copy, an allocation,
+   or a runtime dispatch); what the caller still owes (valid arguments,
+   lifetime guarantees, correct ordering); and how to verify (count moves
+   with a counting type, time a benchmark, or prove a property with
+   `static_assert`). A trade-off you cannot verify is a guess.
 
 ### Construction, moves, and ownership
 
 1. What determines the order in which class members are initialized? What
    happens if one member reads another that is declared later?
+
+   *Answer:* Members initialize in declaration order within the class, never
+   in the order of the constructor's member-init list (the compiler may warn
+   about the mismatch). An initializer that reads a later-declared member
+   reads it before it is initialized — undefined behavior for built-in types.
+   Fix by reordering declarations or computing the shared value before the
+   constructor.
 2. What do `std::move` and `std::forward<T>` do by themselves? Why would a
    forwarding wrapper use one rather than the other?
+
+   *Answer:* Both are casts, not moves. `std::move(x)` unconditionally casts
+   to an rvalue, making `x` eligible for a move. `std::forward<T>(x)` casts
+   to an rvalue only when `T` was deduced as an rvalue reference, so a
+   forwarding wrapper preserves the caller's value category. Using
+   `std::move` inside a wrapper would steal from lvalue callers.
 3. How does RAII handle an early return or an exception? How can a resource
    member let its enclosing class follow the rule of zero?
+
+   *Answer:* A fully constructed object with automatic storage is destroyed
+   on every exit from its scope — normal return, early return, or exception
+   unwind — so its destructor releases the resource deterministically. Rule
+   of zero: hold every resource in a member that already manages itself
+   (`std::vector`, `std::unique_ptr`, `std::lock_guard`, …). The
+   compiler-generated special members are then correct; declare none.
 4. What does a `std::shared_ptr` control block track? Why can sharing ownership
    be thread-safe without making writes to the managed object thread-safe?
    How would you break an ownership cycle?
+
+   *Answer:* The control block holds atomic strong and weak counts, the
+   deleter and allocator, and the managed object. Atomic count updates make
+   sharing and breaking the last reference thread-safe, but the counts govern
+   lifetime only — concurrent writes to the managed object still need your
+   own synchronization. A cycle (each side holds a `shared_ptr` to the
+   other) keeps both alive forever; break it with a `std::weak_ptr` and
+   `lock()` to observe.
 
 Review [Chapter 08: Resource management](../08-resource-management/README.md)
 and [Chapter 09: Core C++](../09-core-cpp/README.md).
@@ -1091,12 +1141,41 @@ and [Chapter 09: Core C++](../09-core-cpp/README.md).
 1. Which override runs when a base constructor calls a virtual function on
    the object being built? Why does ordinary deletion through a base pointer
    need a virtual destructor when the object is actually derived?
+
+   *Answer:* During a base constructor or destructor, the dynamic type is the
+   class being constructed or destroyed, so the base's override runs — the
+   derived override is never called. Deleting through a base pointer runs
+   the base destructor; without a virtual destructor the derived part is not
+   destroyed — undefined behavior. Give polymorphic bases a virtual
+   destructor, or never delete through a base pointer.
 2. When is a pointer downcast checked at runtime? How would you inspect a
    value's bits without reading its storage through an incompatible pointer?
+
+   *Answer:* `dynamic_cast` checks at runtime through RTTI; the source must
+   be polymorphic, and a failed pointer cast yields `nullptr`. `static_cast`
+   downcasts are unchecked — a wrong type is undefined behavior. To inspect
+   bits safely, use `std::bit_cast<T>(v)` (C++20), which copies the
+   representation into a same-size trivially-copyable type. Reading storage
+   through an incompatible pointer violates strict aliasing.
 3. Which of `constexpr`, `consteval`, and `constinit` constrains a function
    call, and which constrains initialization of a variable? Give a use for each.
+
+   *Answer:* `constexpr` on a function permits constant-expression use but
+   still allows runtime calls. `consteval` makes every call a constant
+   expression — no runtime fallback. `constinit` applies to variables and
+   guarantees constant initialization, before any dynamic initialization
+   runs. Use `constexpr` for compile-time-or-runtime utilities, `consteval`
+   for validation that must happen at compile time, and `constinit` for
+   globals that must be ready first.
 4. What is a translation unit? Why are template definitions usually visible in
    headers, and how does a missing definition at link time differ from a type error?
+
+   *Answer:* A translation unit is one `.cpp` plus everything it includes
+   after preprocessing — compiled independently. Template definitions live in
+   headers so every using translation unit can instantiate them. A type error
+   is diagnosed by the compiler within one TU; a missing definition fails at
+   link time, when the linker cannot join a reference to its symbol — the
+   code compiled, but the pieces were never connected.
 
 Review [Chapter 01: Concepts](../01-concepts-geometry/README.md),
 [Chapter 04: Compile-time evaluation](../04-consteval-dsl/README.md), and
@@ -1107,13 +1186,39 @@ Review [Chapter 01: Concepts](../01-concepts-geometry/README.md),
 1. Why might a vector copy its existing elements when it reallocates even
    though the element type has a move constructor? What changes if copying
    is unavailable?
+
+   *Answer:* On reallocation, vector transfers elements to the new storage.
+   It moves only when the move constructor is `noexcept`; otherwise it copies
+   if it can, because copying preserves the strong exception guarantee
+   (`move_if_noexcept`). For a move-only type with no copy, vector must move
+   even if the move constructor can throw.
 2. Which vector iterators are invalidated by an append with and without
    reallocation? What happens to iterators and references when an unordered
    map rehashes?
+
+   *Answer:* A vector append with reallocation invalidates every iterator,
+   pointer, and reference; without reallocation, existing iterators stay
+   valid and only `end()` may change. An unordered map rehash invalidates all
+   iterators but keeps references and pointers to elements valid, because
+   nodes are stable. Erase invalidates only the erased element's iterators
+   and references.
 3. Why can iteration through a vector be faster than iteration through a
    linked list despite both taking linear time? What would you measure?
+
+   *Answer:* Both are O(n), but vector elements are contiguous: iteration is
+   sequential, prefetchable, and cache-friendly. List nodes are scattered:
+   every step is a pointer chase and a likely cache miss. Measure wall-clock
+   time over a large container, cache misses, and instructions per element —
+   not the asymptotic class.
 4. When is capturing by reference in a lambda safe? What flexibility does
    `std::function` add when storing a callback, and what can it cost?
+
+   *Answer:* A by-reference capture is safe only while every referent outlives
+   the lambda's last call — join threads before their scope ends, and never
+   return a by-reference lambda. `std::function` erases the callable's type,
+   so one type can store different callbacks, own them, and cross interfaces.
+   The cost is type-erasure indirection and possible heap allocation when
+   captures are large.
 
 Review [Chapter 02: Ranges](../02-ranges-stream/README.md) and
 [Chapter 09: Core C++](../09-core-cpp/README.md).
@@ -1123,13 +1228,38 @@ Review [Chapter 02: Ranges](../02-ranges-stream/README.md) and
 1. When does an acquire load make a producer's earlier writes visible to
    the consumer? When would relaxed ordering be enough instead, and what
    does sequential consistency add?
+
+   *Answer:* A release store publishes every write the storing thread made
+   before it; an acquire load that reads the released value synchronizes-with
+   that store, so the consumer observes those writes. Relaxed ordering
+   suffices for independent counters or flags with no data to publish.
+   Sequential consistency adds a single global order observed by every thread
+   — stronger than pairwise acquire/release synchronization.
 2. Why can `compare_exchange_weak` fail even when its expected value still
    matches? What must the retry loop do after a failed exchange?
+
+   *Answer:* `compare_exchange_weak` may fail spuriously — even when the
+   expected value matches — because on LL/SC architectures a spurious failure
+   is cheaper. The retry loop must re-read the current value and try again; a
+   failure does not prove the value changed. Use the strong form when failure
+   must mean a real mismatch.
 3. Why recheck a condition-variable predicate after waking? Can a
    notification alone tell you that there is work to do?
+
+   *Answer:* A notification is only a hint: wakeups can be spurious, and
+   another thread may take the work between the notification and your wake.
+   The lock and predicate are the source of truth, so wait with a predicate
+   (`cv.wait(lock, pred)`) or recheck in a loop under the lock.
 4. In a single-producer, single-consumer queue, who writes each index?
    Which operation publishes a new element, and what must happen before
    its slot can be reused?
+
+   *Answer:* Each index has exactly one writer: the producer writes only the
+   write index, the consumer writes only the read index. The producer's
+   release store on the write index publishes the element stored before it;
+   the consumer's acquire load observes it. A slot can be reused only after
+   the producer's acquire load sees the consumer's release store on the read
+   index — proof that the read finished.
 
 Review [Chapter 06: Concurrency](../06-concurrency-lockfree/README.md).
 

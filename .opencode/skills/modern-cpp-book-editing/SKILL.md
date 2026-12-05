@@ -36,6 +36,11 @@ that makes the reader reverse-engineer the lesson from `main.cpp`.
   new card while keeping keyboard focus on the button. A layout-only change preserves
   the text, examples, numbering order, and follow-ups. The Markdown still works as
   a continuous document.
+- **The interview rehearsal is a flip-card deck.** One question per card: the front
+  carries the question and the review links, the back a concise answer. Clicking the
+  card or its button flips it; links inside a card must not flip it; navigating away
+  and back resets the flip. Mirror every answer in the Markdown primer so both
+  surfaces carry the same content.
 
 ## The shape of a good chapter (mirror `01-concepts-geometry/README.md`)
 
@@ -259,6 +264,16 @@ prevent it** here. Update the existing entry if it already covers the same cause
     quick-reference section to select varied C++ questions, group them by topic, and
     point readers to the relevant chapters. Omit industry-specific questions and
     framing.
+13. **The runnable example module only reached the first card.** The runner was
+    embedded in one card and seeded once at load, so every other card's example was
+    unreachable on the reading surface. Keep one persistent module instance, re-seed
+    it whenever the active card changes, and compile every card's snippet against the
+    runner's toolchain and standard before exposing it.
+14. **Public prose named the source guide.** The rehearsal credited the interview
+    guide by name on the site and in the primer; the reader wants the questions
+    without the source's branding. When material is adapted for a domain-neutral
+    publication, also drop the source's name from public prose. Keep provenance notes
+    in private files such as this skill.
 
 ## Snippets: executable or explicitly dependent
 

@@ -249,10 +249,29 @@
     border:1px solid var(--border2);border-radius:8px}
   .primer-background summary{cursor:pointer;color:var(--cyan2);font-weight:700}
   .primer-background[open]>summary{margin-bottom:12px}
-  .primer-map.interview-rehearsal{max-width:760px;margin-inline:auto}
-  .interview-rehearsal>summary{cursor:pointer;color:var(--cyan2);font-weight:700}
-  .interview-rehearsal[open]>summary{margin-bottom:10px}
-  .interview-rehearsal ul{margin:6px 0 0;padding-left:22px}
+  /* interview rehearsal deck: one question per flashcard, click to flip */
+  .rehearsal-intro{max-width:760px;margin:36px auto 14px}
+  .rehearsal-intro h3{font-size:18px;color:var(--fg);margin:0 0 6px}
+  .rehearsal-intro p{color:var(--muted);font-size:13px;margin:0;max-width:76ch}
+  .rcard{perspective:1200px;cursor:pointer}
+  .rcard-flip{display:grid;transform-style:preserve-3d;transition:transform .45s ease}
+  .rcard.flipped .rcard-flip{transform:rotateY(180deg)}
+  .rcard-face{grid-area:1/1;backface-visibility:hidden;-webkit-backface-visibility:hidden;
+    background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:18px 20px}
+  .rcard-back{transform:rotateY(180deg)}
+  .rcard .rcat{color:var(--dim);font-size:10.5px;text-transform:uppercase;letter-spacing:1.2px}
+  .rcard .rtitle{color:var(--cyan);font-weight:700;font-size:15px;margin:6px 0 8px}
+  .rcard .rtitle::before{content:'» ';color:var(--green)}
+  .rcard p{color:var(--muted);font-size:13px;margin:0 0 8px;line-height:1.55}
+  .rcard ul{margin:0 0 8px 18px;padding:0;color:var(--muted);font-size:13px}
+  .rcard li{margin-bottom:4px}
+  .rcard code{color:var(--cyan2);background:rgba(34,211,238,.08);padding:1px 6px;border-radius:5px;font-size:12.5px}
+  .rcard .rrefs{margin-top:10px;font-size:12.5px;color:var(--dim)}
+  .rcard .rrefs a{color:var(--cyan)}
+  .rcard .rflip{margin-top:6px;padding:6px 12px;border:1px solid var(--border2);border-radius:8px;
+    background:var(--panel2);color:var(--cyan2);font:inherit;font-size:12.5px;cursor:pointer}
+  .rcard .rflip:hover{border-color:var(--cyan)}
+  #example-runner #runner-example{color:var(--cyan2)}
   .primer-map .mindmap{margin:18px 0}
   .primer-map h4{margin:18px 0 8px;color:var(--fg);font-size:15px}
   .primer-map .mindmap h4{margin-top:0}
@@ -604,7 +623,7 @@ int main() {
 }</code></pre>
       <details id="example-runner" hidden>
         <summary>Try this example</summary>
-        <p class="runner-meta">GCC 15.2 · C++20 · Clicking Run sends the code to Compiler Explorer to compile and execute.</p>
+        <p class="runner-meta"><b id="runner-example"></b> · GCC 15.2 · C++23 · Clicking Run sends the code to Compiler Explorer to compile and execute.</p>
         <form>
           <div class="runner-layout">
             <div>
@@ -1428,16 +1447,20 @@ int main() {
       </div>
     </div>
   </div>
-  <details class="primer-map interview-rehearsal" id="interview-rehearsal">
-    <summary>Interview rehearsal</summary>
-    <p>These prompts adapt the <cite>C++ Interview Preparation Guide</cite>'s
-       quick-reference questions. Answer aloud before opening the suggested chapters.</p>
-    <h4>Modern C++ by version</h4>
-    <ol>
-      <li><strong>Pick three or four features from each of C++20, C++23, and C++26.</strong>
-          For each, explain the problem it solves, show a short runnable example,
-          name a cost or trade-off, and say when you would choose something else.
-          Use these as starting points:
+  <div class="rehearsal-intro" id="interview-rehearsal">
+    <h3>Interview rehearsal</h3>
+    <p>One flashcard per question. Click a card — or its button — to flip it
+       and check your answer, then open the suggested chapters.</p>
+  </div>
+  <div class="rehearsal" id="rehearsal-deck">
+    <div class="rcard">
+      <div class="rcard-flip">
+        <div class="rcard-face rcard-front">
+          <span class="rcat">modern c++ by version</span>
+          <h4 class="rtitle">features by standard</h4>
+          <p><strong>Pick three or four features from each of C++20, C++23, and C++26.</strong>
+             For each, explain the problem it solves, show a short runnable example,
+             name a cost or trade-off, and say when you would choose something else.</p>
           <ul>
             <li><strong>C++20:</strong> concepts, ranges, coroutines, <code>std::span</code>.</li>
             <li><strong>C++23:</strong> <code>std::expected</code>, <code>std::generator</code>,
@@ -1445,78 +1468,458 @@ int main() {
             <li><strong>C++26:</strong> <code>std::inplace_vector</code>, <code>std::hive</code>,
                 static reflection. Check feature support on the compiler and standard library you plan to use.</li>
           </ul>
-      </li>
-      <li><strong>Separate the language feature from the library facility.</strong>
-          What did C++20 coroutines make possible, and what does C++23's
-          <code>std::generator</code> add? When would a direct loop be simpler?</li>
-      <li><strong>Defend one trade-off.</strong> If you say a feature is cheaper,
-          identify what it avoids (a copy, allocation, or runtime dispatch) and what
-          the caller still has to do. How would you verify the claim?</li>
-    </ol>
-    <h4>Construction, moves, and ownership</h4>
-    <ol>
-      <li>What determines the order in which class members are initialized?
-          What happens if one member reads another that is declared later?</li>
-      <li>What do <code>std::move</code> and <code>std::forward&lt;T&gt;</code> do by
-          themselves? Why would a forwarding wrapper use one rather than the other?</li>
-      <li>How does RAII handle an early return or an exception? How can a
-          resource member let its enclosing class follow the rule of zero?</li>
-      <li>What does a <code>std::shared_ptr</code> control block track? Why can
-          sharing ownership be thread-safe without making writes to the managed
-          object thread-safe? How would you break an ownership cycle?</li>
-    </ol>
-    <p>Review <a href="#chapter-08">Chapter 08: Resource management</a> and
-       <a href="#chapter-09">Chapter 09: Core C++</a>.</p>
-
-    <h4>Object model, generic code, and builds</h4>
-    <ol>
-      <li>Which override runs when a base constructor calls a virtual function
-          on the object being built? Why does ordinary deletion through a base
-          pointer need a virtual destructor when the object is actually derived?</li>
-      <li>When is a pointer downcast checked at runtime? How would you inspect
-          a value's bits without reading its storage through an incompatible pointer?</li>
-      <li>Which of <code>constexpr</code>, <code>consteval</code>, and
-          <code>constinit</code> constrains a function call, and which constrains
-          initialization of a variable? Give a use for each.</li>
-      <li>What is a translation unit? Why are template definitions usually
-          visible in headers, and how does a missing definition at link time
-          differ from a type error?</li>
-    </ol>
-    <p>Review <a href="#chapter-01">Chapter 01: Concepts</a>,
-       <a href="#chapter-04">Chapter 04: Compile-time evaluation</a>, and
-       <a href="#chapter-09">Chapter 09: Core C++</a>.</p>
-
-    <h4>Standard library and performance</h4>
-    <ol>
-      <li>Why might a vector copy its existing elements when it reallocates even
-          though the element type has a move constructor? What changes if copying
-          is unavailable?</li>
-      <li>Which vector iterators are invalidated by an append with and without
-          reallocation? What happens to iterators and references when an
-          unordered map rehashes?</li>
-      <li>Why can iteration through a vector be faster than iteration through a
-          linked list despite both taking linear time? What would you measure?</li>
-      <li>When is capturing by reference in a lambda safe? What flexibility
-          does <code>std::function</code> add when storing a callback, and what can it cost?</li>
-    </ol>
-    <p>Review <a href="#chapter-02">Chapter 02: Ranges</a> and
-       <a href="#chapter-09">Chapter 09: Core C++</a>.</p>
-
-    <h4>Concurrency</h4>
-    <ol>
-      <li>When does an acquire load make a producer's earlier writes visible to
-          the consumer? When would relaxed ordering be enough instead, and what
-          does sequential consistency add?</li>
-      <li>Why can <code>compare_exchange_weak</code> fail even when its expected
-          value still matches? What must the retry loop do after a failed exchange?</li>
-      <li>Why recheck a condition-variable predicate after waking? Can a
-          notification alone tell you that there is work to do?</li>
-      <li>In a single-producer, single-consumer queue, who writes each index?
-          Which operation publishes a new element, and what must happen before
-          its slot can be reused?</li>
-    </ol>
-    <p>Review <a href="#chapter-06">Chapter 06: Concurrency</a>.</p>
-  </details>
+          <button type="button" class="rflip">Flip for answer ↻</button>
+        </div>
+        <div class="rcard-face rcard-back" inert>
+          <span class="rcat">answer · modern c++ by version</span>
+          <h4 class="rtitle">features by standard</h4>
+          <p>This is a drill, not a recall. A strong answer names the problem each feature
+             solves, gives a short example, names one cost, and says when you would choose
+             something else. Worked example — concepts (C++20): problem: template errors are
+             unreadable; example: a concept or <code>requires</code> clause; cost: extra
+             compile-time checks and possible ambiguity; choose something else: a plain
+             function when no type parameter is needed. Verify C++26 support on your
+             toolchain before promising it.</p>
+          <button type="button" class="rflip">↩ Back to question</button>
+        </div>
+      </div>
+    </div>
+    <div class="rcard">
+      <div class="rcard-flip">
+        <div class="rcard-face rcard-front">
+          <span class="rcat">modern c++ by version</span>
+          <h4 class="rtitle">coroutines vs std::generator</h4>
+          <p><strong>Separate the language feature from the library facility.</strong>
+             What did C++20 coroutines make possible, and what does C++23's
+             <code>std::generator</code> add? When would a direct loop be simpler?</p>
+          <button type="button" class="rflip">Flip for answer ↻</button>
+        </div>
+        <div class="rcard-face rcard-back" inert>
+          <span class="rcat">answer · modern c++ by version</span>
+          <h4 class="rtitle">coroutines vs std::generator</h4>
+          <p>Coroutines are a language feature: functions that can suspend with
+             <code>co_await</code>/<code>co_yield</code>/<code>co_return</code> and resume
+             later, with locals in a heap-allocated frame. <code>std::generator</code> is a
+             C++23 library type built on coroutines: it exposes the suspended function as a
+             lazy, single-pass range you can loop over and pipe into ranges. The library
+             layer adds the range protocol and handle lifetime management. A direct loop is
+             simpler when the sequence needs no suspension — it avoids the frame allocation.</p>
+          <button type="button" class="rflip">↩ Back to question</button>
+        </div>
+      </div>
+    </div>
+    <div class="rcard">
+      <div class="rcard-flip">
+        <div class="rcard-face rcard-front">
+          <span class="rcat">modern c++ by version</span>
+          <h4 class="rtitle">defend a trade-off</h4>
+          <p><strong>Defend one trade-off.</strong> If you say a feature is cheaper,
+             identify what it avoids (a copy, allocation, or runtime dispatch) and what
+             the caller still has to do. How would you verify the claim?</p>
+          <button type="button" class="rflip">Flip for answer ↻</button>
+        </div>
+        <div class="rcard-face rcard-back" inert>
+          <span class="rcat">answer · modern c++ by version</span>
+          <h4 class="rtitle">defend a trade-off</h4>
+          <p>Checklist for the claim: what it avoids (a copy, an allocation, or a runtime
+             dispatch); what the caller still owes (valid arguments, lifetime guarantees,
+             correct ordering); and how to verify (count moves with a counting type, time a
+             benchmark, or prove a property with <code>static_assert</code>). A trade-off
+             you cannot verify is a guess.</p>
+          <button type="button" class="rflip">↩ Back to question</button>
+        </div>
+      </div>
+    </div>
+    <div class="rcard">
+      <div class="rcard-flip">
+        <div class="rcard-face rcard-front">
+          <span class="rcat">construction, moves, and ownership</span>
+          <h4 class="rtitle">member init order</h4>
+          <p>What determines the order in which class members are initialized?
+             What happens if one member reads another that is declared later?</p>
+          <p class="rrefs">Review <a href="#chapter-08">Chapter 08: Resource management</a>
+             and <a href="#chapter-09">Chapter 09: Core C++</a>.</p>
+          <button type="button" class="rflip">Flip for answer ↻</button>
+        </div>
+        <div class="rcard-face rcard-back" inert>
+          <span class="rcat">answer · construction, moves, and ownership</span>
+          <h4 class="rtitle">member init order</h4>
+          <p>Members initialize in declaration order within the class, never in the order
+             of the constructor's member-init list (the compiler may warn about the
+             mismatch). An initializer that reads a later-declared member reads it before
+             it is initialized — undefined behavior for built-in types. Fix by reordering
+             declarations or computing the shared value before the constructor.</p>
+          <button type="button" class="rflip">↩ Back to question</button>
+        </div>
+      </div>
+    </div>
+    <div class="rcard">
+      <div class="rcard-flip">
+        <div class="rcard-face rcard-front">
+          <span class="rcat">construction, moves, and ownership</span>
+          <h4 class="rtitle">std::move vs std::forward</h4>
+          <p>What do <code>std::move</code> and <code>std::forward&lt;T&gt;</code> do by
+             themselves? Why would a forwarding wrapper use one rather than the other?</p>
+          <p class="rrefs">Review <a href="#chapter-08">Chapter 08: Resource management</a>
+             and <a href="#chapter-09">Chapter 09: Core C++</a>.</p>
+          <button type="button" class="rflip">Flip for answer ↻</button>
+        </div>
+        <div class="rcard-face rcard-back" inert>
+          <span class="rcat">answer · construction, moves, and ownership</span>
+          <h4 class="rtitle">std::move vs std::forward</h4>
+          <p>Both are casts, not moves. <code>std::move(x)</code> unconditionally casts to
+             an rvalue, making <code>x</code> eligible for a move.
+             <code>std::forward&lt;T&gt;(x)</code> casts to an rvalue only when <code>T</code>
+             was deduced as an rvalue reference, so a forwarding wrapper preserves the
+             caller's value category. Using <code>std::move</code> inside a wrapper would
+             steal from lvalue callers.</p>
+          <button type="button" class="rflip">↩ Back to question</button>
+        </div>
+      </div>
+    </div>
+    <div class="rcard">
+      <div class="rcard-flip">
+        <div class="rcard-face rcard-front">
+          <span class="rcat">construction, moves, and ownership</span>
+          <h4 class="rtitle">RAII and the rule of zero</h4>
+          <p>How does RAII handle an early return or an exception? How can a
+             resource member let its enclosing class follow the rule of zero?</p>
+          <p class="rrefs">Review <a href="#chapter-08">Chapter 08: Resource management</a>
+             and <a href="#chapter-09">Chapter 09: Core C++</a>.</p>
+          <button type="button" class="rflip">Flip for answer ↻</button>
+        </div>
+        <div class="rcard-face rcard-back" inert>
+          <span class="rcat">answer · construction, moves, and ownership</span>
+          <h4 class="rtitle">RAII and the rule of zero</h4>
+          <p>A fully constructed object with automatic storage is destroyed on every exit
+             from its scope — normal return, early return, or exception unwind — so its
+             destructor releases the resource deterministically. Rule of zero: hold every
+             resource in a member that already manages itself (<code>std::vector</code>,
+             <code>std::unique_ptr</code>, <code>std::lock_guard</code>, …). The
+             compiler-generated special members are then correct; declare none.</p>
+          <button type="button" class="rflip">↩ Back to question</button>
+        </div>
+      </div>
+    </div>
+    <div class="rcard">
+      <div class="rcard-flip">
+        <div class="rcard-face rcard-front">
+          <span class="rcat">construction, moves, and ownership</span>
+          <h4 class="rtitle">shared_ptr control block</h4>
+          <p>What does a <code>std::shared_ptr</code> control block track? Why can
+             sharing ownership be thread-safe without making writes to the managed
+             object thread-safe? How would you break an ownership cycle?</p>
+          <p class="rrefs">Review <a href="#chapter-08">Chapter 08: Resource management</a>
+             and <a href="#chapter-09">Chapter 09: Core C++</a>.</p>
+          <button type="button" class="rflip">Flip for answer ↻</button>
+        </div>
+        <div class="rcard-face rcard-back" inert>
+          <span class="rcat">answer · construction, moves, and ownership</span>
+          <h4 class="rtitle">shared_ptr control block</h4>
+          <p>The control block holds atomic strong and weak counts, the deleter and
+             allocator, and the managed object. Atomic count updates make sharing and
+             breaking the last reference thread-safe, but the counts govern lifetime only —
+             concurrent writes to the managed object still need your own synchronization.
+             A cycle (each side holds a <code>shared_ptr</code> to the other) keeps both
+             alive forever; break it with a <code>std::weak_ptr</code> and
+             <code>lock()</code> to observe.</p>
+          <button type="button" class="rflip">↩ Back to question</button>
+        </div>
+      </div>
+    </div>
+    <div class="rcard">
+      <div class="rcard-flip">
+        <div class="rcard-face rcard-front">
+          <span class="rcat">object model, generic code, and builds</span>
+          <h4 class="rtitle">virtual calls in constructors</h4>
+          <p>Which override runs when a base constructor calls a virtual function
+             on the object being built? Why does ordinary deletion through a base
+             pointer need a virtual destructor when the object is actually derived?</p>
+          <p class="rrefs">Review <a href="#chapter-01">Chapter 01: Concepts</a>,
+             <a href="#chapter-04">Chapter 04: Compile-time evaluation</a>, and
+             <a href="#chapter-09">Chapter 09: Core C++</a>.</p>
+          <button type="button" class="rflip">Flip for answer ↻</button>
+        </div>
+        <div class="rcard-face rcard-back" inert>
+          <span class="rcat">answer · object model, generic code, and builds</span>
+          <h4 class="rtitle">virtual calls in constructors</h4>
+          <p>During a base constructor or destructor, the dynamic type is the class being
+             constructed or destroyed, so the base's override runs — the derived override
+             is never called. Deleting through a base pointer runs the base destructor;
+             without a virtual destructor the derived part is not destroyed — undefined
+             behavior. Give polymorphic bases a virtual destructor, or never delete
+             through a base pointer.</p>
+          <button type="button" class="rflip">↩ Back to question</button>
+        </div>
+      </div>
+    </div>
+    <div class="rcard">
+      <div class="rcard-flip">
+        <div class="rcard-face rcard-front">
+          <span class="rcat">object model, generic code, and builds</span>
+          <h4 class="rtitle">downcasts and bit inspection</h4>
+          <p>When is a pointer downcast checked at runtime? How would you inspect
+             a value's bits without reading its storage through an incompatible pointer?</p>
+          <p class="rrefs">Review <a href="#chapter-01">Chapter 01: Concepts</a>,
+             <a href="#chapter-04">Chapter 04: Compile-time evaluation</a>, and
+             <a href="#chapter-09">Chapter 09: Core C++</a>.</p>
+          <button type="button" class="rflip">Flip for answer ↻</button>
+        </div>
+        <div class="rcard-face rcard-back" inert>
+          <span class="rcat">answer · object model, generic code, and builds</span>
+          <h4 class="rtitle">downcasts and bit inspection</h4>
+          <p><code>dynamic_cast</code> checks at runtime through RTTI; the source must be
+             polymorphic, and a failed pointer cast yields <code>nullptr</code>.
+             <code>static_cast</code> downcasts are unchecked — a wrong type is undefined
+             behavior. To inspect bits safely, use <code>std::bit_cast&lt;T&gt;(v)</code>
+             (C++20), which copies the representation into a same-size trivially-copyable
+             type. Reading storage through an incompatible pointer violates strict
+             aliasing.</p>
+          <button type="button" class="rflip">↩ Back to question</button>
+        </div>
+      </div>
+    </div>
+    <div class="rcard">
+      <div class="rcard-flip">
+        <div class="rcard-face rcard-front">
+          <span class="rcat">object model, generic code, and builds</span>
+          <h4 class="rtitle">constexpr vs consteval vs constinit</h4>
+          <p>Which of <code>constexpr</code>, <code>consteval</code>, and
+             <code>constinit</code> constrains a function call, and which constrains
+             initialization of a variable? Give a use for each.</p>
+          <p class="rrefs">Review <a href="#chapter-01">Chapter 01: Concepts</a>,
+             <a href="#chapter-04">Chapter 04: Compile-time evaluation</a>, and
+             <a href="#chapter-09">Chapter 09: Core C++</a>.</p>
+          <button type="button" class="rflip">Flip for answer ↻</button>
+        </div>
+        <div class="rcard-face rcard-back" inert>
+          <span class="rcat">answer · object model, generic code, and builds</span>
+          <h4 class="rtitle">constexpr vs consteval vs constinit</h4>
+          <p><code>constexpr</code> on a function permits constant-expression use but
+             still allows runtime calls. <code>consteval</code> makes every call a constant
+             expression — no runtime fallback. <code>constinit</code> applies to variables
+             and guarantees constant initialization, before any dynamic initialization
+             runs. Use <code>constexpr</code> for compile-time-or-runtime utilities,
+             <code>consteval</code> for validation that must happen at compile time, and
+             <code>constinit</code> for globals that must be ready first.</p>
+          <button type="button" class="rflip">↩ Back to question</button>
+        </div>
+      </div>
+    </div>
+    <div class="rcard">
+      <div class="rcard-flip">
+        <div class="rcard-face rcard-front">
+          <span class="rcat">object model, generic code, and builds</span>
+          <h4 class="rtitle">translation units and linking</h4>
+          <p>What is a translation unit? Why are template definitions usually
+             visible in headers, and how does a missing definition at link time
+             differ from a type error?</p>
+          <p class="rrefs">Review <a href="#chapter-01">Chapter 01: Concepts</a>,
+             <a href="#chapter-04">Chapter 04: Compile-time evaluation</a>, and
+             <a href="#chapter-09">Chapter 09: Core C++</a>.</p>
+          <button type="button" class="rflip">Flip for answer ↻</button>
+        </div>
+        <div class="rcard-face rcard-back" inert>
+          <span class="rcat">answer · object model, generic code, and builds</span>
+          <h4 class="rtitle">translation units and linking</h4>
+          <p>A translation unit is one <code>.cpp</code> plus everything it includes after
+             preprocessing — compiled independently. Template definitions live in headers
+             so every using translation unit can instantiate them. A type error is
+             diagnosed by the compiler within one TU; a missing definition fails at link
+             time, when the linker cannot join a reference to its symbol — the code
+             compiled, but the pieces were never connected.</p>
+          <button type="button" class="rflip">↩ Back to question</button>
+        </div>
+      </div>
+    </div>
+    <div class="rcard">
+      <div class="rcard-flip">
+        <div class="rcard-face rcard-front">
+          <span class="rcat">standard library and performance</span>
+          <h4 class="rtitle">vector reallocation</h4>
+          <p>Why might a vector copy its existing elements when it reallocates even
+             though the element type has a move constructor? What changes if copying
+             is unavailable?</p>
+          <p class="rrefs">Review <a href="#chapter-02">Chapter 02: Ranges</a> and
+             <a href="#chapter-09">Chapter 09: Core C++</a>.</p>
+          <button type="button" class="rflip">Flip for answer ↻</button>
+        </div>
+        <div class="rcard-face rcard-back" inert>
+          <span class="rcat">answer · standard library and performance</span>
+          <h4 class="rtitle">vector reallocation</h4>
+          <p>On reallocation, vector transfers elements to the new storage. It moves only
+             when the move constructor is <code>noexcept</code>; otherwise it copies if it
+             can, because copying preserves the strong exception guarantee
+             (<code>move_if_noexcept</code>). For a move-only type with no copy, vector
+             must move even if the move constructor can throw.</p>
+          <button type="button" class="rflip">↩ Back to question</button>
+        </div>
+      </div>
+    </div>
+    <div class="rcard">
+      <div class="rcard-flip">
+        <div class="rcard-face rcard-front">
+          <span class="rcat">standard library and performance</span>
+          <h4 class="rtitle">iterator invalidation</h4>
+          <p>Which vector iterators are invalidated by an append with and without
+             reallocation? What happens to iterators and references when an
+             unordered map rehashes?</p>
+          <p class="rrefs">Review <a href="#chapter-02">Chapter 02: Ranges</a> and
+             <a href="#chapter-09">Chapter 09: Core C++</a>.</p>
+          <button type="button" class="rflip">Flip for answer ↻</button>
+        </div>
+        <div class="rcard-face rcard-back" inert>
+          <span class="rcat">answer · standard library and performance</span>
+          <h4 class="rtitle">iterator invalidation</h4>
+          <p>A vector append with reallocation invalidates every iterator, pointer, and
+             reference; without reallocation, existing iterators stay valid and only
+             <code>end()</code> may change. An unordered map rehash invalidates all
+             iterators but keeps references and pointers to elements valid, because nodes
+             are stable. Erase invalidates only the erased element's iterators and
+             references.</p>
+          <button type="button" class="rflip">↩ Back to question</button>
+        </div>
+      </div>
+    </div>
+    <div class="rcard">
+      <div class="rcard-flip">
+        <div class="rcard-face rcard-front">
+          <span class="rcat">standard library and performance</span>
+          <h4 class="rtitle">vector vs list iteration</h4>
+          <p>Why can iteration through a vector be faster than iteration through a
+             linked list despite both taking linear time? What would you measure?</p>
+          <p class="rrefs">Review <a href="#chapter-02">Chapter 02: Ranges</a> and
+             <a href="#chapter-09">Chapter 09: Core C++</a>.</p>
+          <button type="button" class="rflip">Flip for answer ↻</button>
+        </div>
+        <div class="rcard-face rcard-back" inert>
+          <span class="rcat">answer · standard library and performance</span>
+          <h4 class="rtitle">vector vs list iteration</h4>
+          <p>Both are O(n), but vector elements are contiguous: iteration is sequential,
+             prefetchable, and cache-friendly. List nodes are scattered: every step is a
+             pointer chase and a likely cache miss. Measure wall-clock time over a large
+             container, cache misses, and instructions per element — not the asymptotic
+             class.</p>
+          <button type="button" class="rflip">↩ Back to question</button>
+        </div>
+      </div>
+    </div>
+    <div class="rcard">
+      <div class="rcard-flip">
+        <div class="rcard-face rcard-front">
+          <span class="rcat">standard library and performance</span>
+          <h4 class="rtitle">lambdas and std::function</h4>
+          <p>When is capturing by reference in a lambda safe? What flexibility
+             does <code>std::function</code> add when storing a callback, and what can it cost?</p>
+          <p class="rrefs">Review <a href="#chapter-02">Chapter 02: Ranges</a> and
+             <a href="#chapter-09">Chapter 09: Core C++</a>.</p>
+          <button type="button" class="rflip">Flip for answer ↻</button>
+        </div>
+        <div class="rcard-face rcard-back" inert>
+          <span class="rcat">answer · standard library and performance</span>
+          <h4 class="rtitle">lambdas and std::function</h4>
+          <p>A by-reference capture is safe only while every referent outlives the
+             lambda's last call — join threads before their scope ends, and never return a
+             by-reference lambda. <code>std::function</code> erases the callable's type,
+             so one type can store different callbacks, own them, and cross interfaces.
+             The cost is type-erasure indirection and possible heap allocation when
+             captures are large.</p>
+          <button type="button" class="rflip">↩ Back to question</button>
+        </div>
+      </div>
+    </div>
+    <div class="rcard">
+      <div class="rcard-flip">
+        <div class="rcard-face rcard-front">
+          <span class="rcat">concurrency</span>
+          <h4 class="rtitle">acquire/release visibility</h4>
+          <p>When does an acquire load make a producer's earlier writes visible to
+             the consumer? When would relaxed ordering be enough instead, and what
+             does sequential consistency add?</p>
+          <p class="rrefs">Review <a href="#chapter-06">Chapter 06: Concurrency</a>.</p>
+          <button type="button" class="rflip">Flip for answer ↻</button>
+        </div>
+        <div class="rcard-face rcard-back" inert>
+          <span class="rcat">answer · concurrency</span>
+          <h4 class="rtitle">acquire/release visibility</h4>
+          <p>A release store publishes every write the storing thread made before it; an
+             acquire load that reads the released value synchronizes-with that store, so
+             the consumer observes those writes. Relaxed ordering suffices for independent
+             counters or flags with no data to publish. Sequential consistency adds a
+             single global order observed by every thread — stronger than pairwise
+             acquire/release synchronization.</p>
+          <button type="button" class="rflip">↩ Back to question</button>
+        </div>
+      </div>
+    </div>
+    <div class="rcard">
+      <div class="rcard-flip">
+        <div class="rcard-face rcard-front">
+          <span class="rcat">concurrency</span>
+          <h4 class="rtitle">compare_exchange_weak</h4>
+          <p>Why can <code>compare_exchange_weak</code> fail even when its expected
+             value still matches? What must the retry loop do after a failed exchange?</p>
+          <p class="rrefs">Review <a href="#chapter-06">Chapter 06: Concurrency</a>.</p>
+          <button type="button" class="rflip">Flip for answer ↻</button>
+        </div>
+        <div class="rcard-face rcard-back" inert>
+          <span class="rcat">answer · concurrency</span>
+          <h4 class="rtitle">compare_exchange_weak</h4>
+          <p><code>compare_exchange_weak</code> may fail spuriously — even when the
+             expected value matches — because on LL/SC architectures a spurious failure is
+             cheaper. The retry loop must re-read the current value and try again; a
+             failure does not prove the value changed. Use the strong form when failure
+             must mean a real mismatch.</p>
+          <button type="button" class="rflip">↩ Back to question</button>
+        </div>
+      </div>
+    </div>
+    <div class="rcard">
+      <div class="rcard-flip">
+        <div class="rcard-face rcard-front">
+          <span class="rcat">concurrency</span>
+          <h4 class="rtitle">condition-variable predicates</h4>
+          <p>Why recheck a condition-variable predicate after waking? Can a
+             notification alone tell you that there is work to do?</p>
+          <p class="rrefs">Review <a href="#chapter-06">Chapter 06: Concurrency</a>.</p>
+          <button type="button" class="rflip">Flip for answer ↻</button>
+        </div>
+        <div class="rcard-face rcard-back" inert>
+          <span class="rcat">answer · concurrency</span>
+          <h4 class="rtitle">condition-variable predicates</h4>
+          <p>A notification is only a hint: wakeups can be spurious, and another thread
+             may take the work between the notification and your wake. The lock and
+             predicate are the source of truth, so wait with a predicate
+             (<code>cv.wait(lock, pred)</code>) or recheck in a loop under the lock.</p>
+          <button type="button" class="rflip">↩ Back to question</button>
+        </div>
+      </div>
+    </div>
+    <div class="rcard">
+      <div class="rcard-flip">
+        <div class="rcard-face rcard-front">
+          <span class="rcat">concurrency</span>
+          <h4 class="rtitle">SPSC queue correctness</h4>
+          <p>In a single-producer, single-consumer queue, who writes each index?
+             Which operation publishes a new element, and what must happen before
+             its slot can be reused?</p>
+          <p class="rrefs">Review <a href="#chapter-06">Chapter 06: Concurrency</a>.</p>
+          <button type="button" class="rflip">Flip for answer ↻</button>
+        </div>
+        <div class="rcard-face rcard-back" inert>
+          <span class="rcat">answer · concurrency</span>
+          <h4 class="rtitle">SPSC queue correctness</h4>
+          <p>Each index has exactly one writer: the producer writes only the write index,
+             the consumer writes only the read index. The producer's release store on the
+             write index publishes the element stored before it; the consumer's acquire
+             load observes it. A slot can be reused only after the producer's acquire load
+             sees the consumer's release store on the read index — proof that the read
+             finished.</p>
+          <button type="button" class="rflip">↩ Back to question</button>
+        </div>
+      </div>
+    </div>
+  </div>
 </section>
 
 <section class="wrap" id="dict">
@@ -1998,7 +2401,7 @@ int main() {
 <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
 <script>
 // ---- primer and dictionary flashcards -----------------------------------
-function setupDeck(id, name, cardSelector, titleSelector){
+function setupDeck(id, name, cardSelector, titleSelector, onShow){
   const deck = document.getElementById(id);
   const cards = [...deck.querySelectorAll(cardSelector)];
   const groups = [...deck.querySelectorAll(':scope > .pgroup')];
@@ -2023,6 +2426,7 @@ function setupDeck(id, name, cardSelector, titleSelector){
     groups.forEach(group => { group.hidden = !group.contains(active); });
     chooser.selectedIndex = index;
     progress.textContent = `Card ${number(index)} of ${cards.length}: ${titles[index]}`;
+    if(onShow) onShow(active, index);
   }
 
   function stepCard(direction){
@@ -2059,20 +2463,29 @@ function setupDeck(id, name, cardSelector, titleSelector){
   }
 }
 
-setupDeck('primer-deck', 'primer', '.pcard', '.card-title');
-setupDeck('dictionary-deck', 'dictionary', '.dentry', '.dterm');
-
-// ---- runnable primer example -------------------------------------------
-{
+// ---- runnable primer example: one persistent module, re-seeded per card --
+const primerRunner = (() => {
   const runner = document.getElementById('example-runner');
   const form = runner.querySelector('form');
   const source = runner.querySelector('textarea');
   const output = runner.querySelector('pre');
   const status = runner.querySelector('[role="status"]');
+  const context = runner.querySelector('#runner-example');
   const buttons = form.querySelectorAll('button');
   const prompt = output.textContent;
-  source.defaultValue = document.getElementById('value-categories-example').textContent;
-  runner.hidden = false;
+  const ansi = /\x1b\[[0-9;]*m/g;
+
+  function seedFor(card){
+    const example = card?.querySelector('pre code.language-cpp');
+    if(!example){ runner.hidden = true; return; }
+    example.closest('pre').after(runner);
+    context.textContent = card.querySelector('.card-title').textContent.trim();
+    source.defaultValue = example.textContent;
+    source.value = example.textContent;
+    output.textContent = prompt;
+    status.textContent = '';
+    runner.hidden = false;
+  }
 
   form.addEventListener('reset', () => {
     output.textContent = prompt;
@@ -2091,7 +2504,7 @@ setupDeck('dictionary-deck', 'dictionary', '.dentry', '.dterm');
         body: JSON.stringify({
           source: source.value,
           options: {
-            userArguments: '-std=c++20 -Wall -Wextra',
+            userArguments: '-std=c++23 -Wall -Wextra',
             compilerOptions: { executorRequest: true },
             filters: { execute: true, color: false },
           },
@@ -2107,7 +2520,7 @@ setupDeck('dictionary-deck', 'dictionary', '.dentry', '.dterm');
         ...(result.stdout ?? []),
         ...(result.stderr ?? []),
       ];
-      output.textContent = diagnostics.map(line => line.text).join('\n') || '(No output)';
+      output.textContent = diagnostics.map(line => line.text.replace(ansi, '')).join('\n') || '(No output)';
       if (result.timedOut || result.buildResult?.timedOut) {
         status.textContent = 'Timed out';
       } else {
@@ -2120,7 +2533,26 @@ setupDeck('dictionary-deck', 'dictionary', '.dentry', '.dterm');
       buttons.forEach(button => { button.disabled = false; });
     }
   });
+
+  return { seedFor };
+})();
+
+// ---- interview rehearsal: click a card to flip it -------------------------
+const rehearsalDeck = document.getElementById('rehearsal-deck');
+function flipCard(card, flipped){
+  card.classList.toggle('flipped', flipped);
+  card.querySelector('.rcard-front').inert = flipped;
+  card.querySelector('.rcard-back').inert = !flipped;
 }
+rehearsalDeck.addEventListener('click', event => {
+  if(event.target.closest('a')) return;
+  const card = event.target.closest('.rcard');
+  if(card) flipCard(card, !card.classList.contains('flipped'));
+});
+
+setupDeck('primer-deck', 'primer', '.pcard', '.card-title', primerRunner.seedFor);
+setupDeck('dictionary-deck', 'dictionary', '.dentry', '.dterm');
+setupDeck('rehearsal-deck', 'rehearsal', '.rcard', '.rtitle', card => flipCard(card, false));
 
 // ---- chapter data -------------------------------------------------------
 const CHAPTERS = [
