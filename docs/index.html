@@ -643,10 +643,10 @@ int main() {
       <h4 class="card-title">the four casts: one job each</h4>
       <p>Turning <code>3.99</code> into <code>3</code> and checking whether a base pointer actually points to a derived object are different requests. Choose a cast that states which request you are making.</p>
       <ol class="steps">
-        <li><b><code>static_cast&amp;lt;T&amp;gt;(v)</code></b> names the target type <code>T</code>. It handles conversions such as <code>double</code> to <code>int</code> (discarding the fractional part) and permitted downcasts from base to derived. A downcast to the wrong derived type is undefined behavior (UB).</li>
-        <li><b><code>dynamic_cast&amp;lt;T&amp;gt;(v)</code></b> checks a downcast at runtime using runtime type information (RTTI). The source class must be polymorphic (have a virtual function). On mismatch a pointer cast returns <code>nullptr</code>; a reference cast throws <code>std::bad_cast</code> (declared in <code>&lt;typeinfo&gt;</code>).</li>
-        <li><b><code>reinterpret_cast&amp;lt;T&amp;gt;(v)</code></b> can convert a pointer to a different pointer type without converting the pointed-to object. Using that pointer to read an incompatible type can violate strict aliasing. To copy a value's bit representation into a suitable same-size, trivially copyable type, use C++20's <code>std::bit_cast&lt;T&gt;(v)</code> from <code>&lt;bit&gt;</code>.</li>
-        <li><b><code>const_cast&amp;lt;T&amp;gt;(v)</code></b> can remove <code>const</code> from a pointer or reference. In the example, <code>view</code> refers to the non-const <code>value</code>, so the write is legal. Writing to an object that was actually declared <code>const</code> is UB.</li>
+        <li><b><code>static_cast&lt;T&gt;(v)</code></b> names the target type <code>T</code>. It handles conversions such as <code>double</code> to <code>int</code> (discarding the fractional part) and permitted downcasts from base to derived. A downcast to the wrong derived type is undefined behavior (UB).</li>
+        <li><b><code>dynamic_cast&lt;T&gt;(v)</code></b> checks a downcast at runtime using runtime type information (RTTI). The source class must be polymorphic (have a virtual function). On mismatch a pointer cast returns <code>nullptr</code>; a reference cast throws <code>std::bad_cast</code> (declared in <code>&lt;typeinfo&gt;</code>).</li>
+        <li><b><code>reinterpret_cast&lt;T&gt;(v)</code></b> can convert a pointer to a different pointer type without converting the pointed-to object. Using that pointer to read an incompatible type can violate strict aliasing. To copy a value's bit representation into a suitable same-size, trivially copyable type, use C++20's <code>std::bit_cast&lt;T&gt;(v)</code> from <code>&lt;bit&gt;</code>.</li>
+        <li><b><code>const_cast&lt;T&gt;(v)</code></b> can remove <code>const</code> from a pointer or reference. In the example, <code>view</code> refers to the non-const <code>value</code>, so the write is legal. Writing to an object that was actually declared <code>const</code> is UB.</li>
       </ol>
       <pre><code class="language-cpp">struct Base { virtual ~Base() = default; };
 struct Derived : Base {};
@@ -719,7 +719,7 @@ int main() {
       <p>The five traps interviewers fire, each with its mechanism — and the card that proves it in depth:</p>
       <ol class="steps">
         <li><b>Reading an uninitialized local <code>int</code></b> — <code>int x;</code> gives you no usable value. Reading it is undefined behavior through C++23; C++26 classifies this ordinary local-variable case as erroneous behavior. Write <code>int x{}</code> for zero.</li>
-        <li><b>Data races on non-atomics</b> — two threads touch the same memory, at least one writes, no synchronization → UB, not "slow". See <em>atomics &amp;amp; memory order</em>.</li>
+        <li><b>Data races on non-atomics</b> — two threads touch the same memory, at least one writes, no synchronization → UB, not "slow". See <em>atomics &amp; memory order</em>.</li>
         <li><b><code>const_cast</code> on a truly-const object</b> — writing through it is UB; legal only when the object was never const (casts card).</li>
         <li><b>Strict-aliasing violations</b> — punning via <code>reinterpret_cast</code> + dereference is UB; use <code>std::bit_cast</code> or <code>memcpy</code>. See <em>the object model</em>.</li>
         <li><b>Iterator invalidation</b> — <code>push_back</code> may reallocate; every iterator and reference into the old buffer dangles. See <em>algorithms over loops</em>.</li>
@@ -898,7 +898,7 @@ int main() {
     return *pointer == 1.0 ? 0 : 1;
 }</code></pre>
       <div class="cost"><b>Cost / pitfall:</b> the optimizer is entitled to assume the object model holds, so UB-compiling code can pass Debug and misbehave in Release (or vice versa) — "it ran" is not evidence.</div>
-      <div class="check"><b>Check:</b> would changing the pointer cast to a different pointer type convert the number? → <em>No. Use a numeric conversion such as <code>static_cast&amp;lt;float&amp;gt;(d)</code> to create a new floating-point value.</em></div>
+      <div class="check"><b>Check:</b> would changing the pointer cast to a different pointer type convert the number? → <em>No. Use a numeric conversion such as <code>static_cast&lt;float&gt;(d)</code> to create a new floating-point value.</em></div>
       <details class="follow-ups">
         <summary>If they follow up...</summary>
         <ol class="fus">
