@@ -169,6 +169,16 @@ that makes the reader reverse-engineer the lesson from `main.cpp`.
 - **Publish by default.** Unless the user requests a dry run, commit and push the
   requested book edits. If they affect the site, verify the Pages deployment and
   check that the new text or behavior is live before reporting publication.
+- **Adding a chapter touches six places.** The chapter directory (`CMakeLists.txt`,
+  `include/<ns>/<lib>.hpp`, `main.cpp`, `tests/testNN.cpp`, `README.md`), the root
+  `CMakeLists.txt` (`add_subdirectory`), the root `README.md` (study-path row and the
+  chapter counts), and the site (`CHAPTERS` array in `docs/index.html`, plus the hero /
+  stats counts and the meta description). The site fetches each chapter README from
+  raw.githubusercontent.com when a chapter is opened, so a pushed README plus a
+  `CHAPTERS` entry is what makes the chapter appear — but the counts ("nine chapters",
+  the CTest total) live in prose and meta tags and must be updated by hand. Build and
+  `ctest` the WHOLE book from the root before pushing, so the new chapter is proven in
+  the same harness as the rest.
 
 ## Syntax-gap families (audit checklist)
 
@@ -282,6 +292,44 @@ prevent it** here. Update the existing entry if it already covers the same cause
     unknown dynamic type, and verify every snippet produces zero diagnostics — not
     just exit code 0. Strip every CSI escape sequence from runner output, not only
     color codes.
+16. **MSVC-only diagnostics surfaced late in a new chapter.** The security chapter's
+    first `/W4` build hit three: `std::getenv` (C4996, deprecated on MSVC), a mutable
+    `Config*` returned from a `const` member (`&it->second` is `const Config*` —
+    C2440 "conversion loses qualifiers"), and `unordered_map<std::string,…>::find`
+    called with a `string_view` (no transparent lookup — C2663). Cause: these are
+    MSVC-specific diagnostics; a GCC/Clang-only probe never shows them, so they appear
+    at the first MSVC build of new code. Prevention: for new library code, read the
+    environment through `_dupenv_s`/`_putenv_s` under `#ifdef _WIN32`, never hand out
+    a mutable pointer from a `const` method, and build a `std::string` key (or use a
+    transparent-hash container) for `string_view` lookups. "Zero diagnostics on MSVC
+    `/W4`" is part of the first build, not a later cleanup.
+17. **A security demo must be safe to run anywhere.** When teaching attack classes
+    (the CWE Top 25 chapter), the vulnerable shapes are computed and inspected, never
+    executed: no shell commands, no network, no filesystem writes outside the process,
+    no dereferencing of dangling pointers, no UB invoked. Prove the properties instead:
+    a live-object counter for the dangling pointer, deterministic forced interleaving
+    for the race window, arithmetic for the overflow. Cause: a chapter that
+    "demonstrates" an exploit is itself a hazard and breaks the book's run-it-yourself
+    promise on any machine. Prevention: state the safety rule at the top of the chapter
+    and in the demo's header comment; keep payloads as inert strings aimed at
+    in-process mocks.
+18. **External reference data fetched once and trusted.** The CWE Top 25 archive page
+    renders its ranked table with JavaScript, so a single fetch returned the page
+    without the list; the exact ranks had to be reconstructed by cross-checking several
+    secondary sources. Cause: a reference page is not a static table, and a
+    half-rendered fetch looks like success. Prevention: when the book cites ranks, IDs,
+    or lists from an external source, verify the exact values against at least two
+    independent sources, name the edition/year cited (e.g. "2023 CWE Top 25"), and link
+    the archive page rather than a live "latest" page.
+19. **Verbatim fences dropped comments and drifted after code edits.** Two header
+    comments (the overflow-safe-comparison note, the leak note) were missing from the
+    README fences, and every subsequent header fix — const-correctness, lookup, env
+    access, `..` normalization — would silently desync the fences. Cause: "verbatim"
+    was applied to code lines only, and the README was treated as a snapshot instead of
+    a mirror. Prevention: copy whole blocks including comments into fences, and after
+    ANY change to chapter code, re-diff every fence against the header before
+    committing. Extract-and-compile catches compile drift; only a diff catches comment
+    drift.
 
 ## Snippets: executable or explicitly dependent
 
