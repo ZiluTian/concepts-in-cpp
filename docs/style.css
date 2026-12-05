@@ -233,7 +233,7 @@
   .primer-background summary{cursor:pointer;color:var(--cyan2);font-weight:700}
   .primer-background[open]>summary{margin-bottom:12px}
   /* interview rehearsal deck: one question per flashcard, click to flip */
-  .rehearsal-intro{max-width:760px;margin:36px auto 14px}
+  .rehearsal-intro{margin:36px 0 14px}
   .rehearsal-intro h3{font-size:18px;color:var(--fg);margin:0 0 6px}
   .rehearsal-intro p{color:var(--muted);font-size:13px;margin:0;max-width:76ch}
   .rcard{perspective:1200px;cursor:pointer}
@@ -294,8 +294,10 @@
   .dentry code.sig{display:block;background:#0d1420;border:1px solid var(--border);
     border-radius:6px;padding:6px 8px;font-size:11.5px;color:#c9d4e0;overflow-x:auto;white-space:pre}
 
-  /* One card at a time when the deck controls are available. */
-  .deck-ready,.deck-controls{max-width:760px;margin-inline:auto}
+  /* One card at a time when the deck controls are available. The deck and its
+     controls span the full content width so they align with the section headings
+     and every other surface at any viewport width (they used to float as a
+     centered 760px column, inset further the wider the screen). */
   .deck-ready.primer,.deck-ready.dict,.deck-ready .primer{display:block}
   .deck-controls{margin-bottom:16px}
   .deck-controls label{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;
