@@ -83,6 +83,10 @@ represents one owner; `std::shared_ptr<T>` destroys the managed object when the
 last owner releases it. Reference counting doesn't collect cycles: two objects
 that own one another can both stay alive. A `std::weak_ptr<T>` observes shared
 ownership without contributing to it.
+A raw pointer can also observe an object, but somebody else must guarantee
+that the object stays alive during access. A weak pointer to a shared object
+can instead call `lock()` to acquire temporary ownership or find that the
+object is no longer available.
 At a lower level, `new` can allocate storage and construct an object, and
 `delete` can destroy the object and release that storage. In everyday code,
 containers and owning types usually handle those steps for you.
@@ -690,6 +694,19 @@ int main() {
     return !only && could_read && !watch.lock() ? 0 : 1;
 }
 ```
+
+**Choosing an observer.** Use a raw pointer `T*` for a borrow whose lifetime
+is guaranteed elsewhere, such as a synchronous call where the caller keeps the
+object alive until the call returns. The pointer carries an address; it does
+not become null when the object dies.
+
+Use `std::weak_ptr<T>` when a shared object's lifetime may end before the
+observer uses it, such as a callback that runs later. `lock()` checks for a
+remaining owner and acquires shared ownership in one operation. Keep the
+returned `shared_ptr` for the whole access; if it is empty, skip the access.
+In the example, the first `lock()` succeeds, and its temporary owner is
+released at the end of that statement. After `owner.reset()` there is no
+owner left, so the second `lock()` returns empty.
 
 **Check:** why is the second `lock()` empty even though `watch` still exists? → *The observer keeps no ownership. `reset()` removed the last owner.*
 

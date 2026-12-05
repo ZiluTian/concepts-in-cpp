@@ -483,7 +483,11 @@
        <code>std::shared_ptr&lt;T&gt;</code> destroys the managed object when the last
        owner releases it. Reference counting doesn't collect cycles: two objects that
        own one another can both stay alive. A <code>std::weak_ptr&lt;T&gt;</code> observes
-       shared ownership without contributing to it. At a lower level,
+       shared ownership without contributing to it. A raw pointer can also
+       observe an object, but somebody else must guarantee that the object
+       stays alive during access. A weak pointer to a shared object can
+       instead call <code>lock()</code> to acquire temporary ownership or
+       find that the object is no longer available. At a lower level,
        <code>new</code> can allocate storage and construct an object, and
        <code>delete</code> can destroy the object and release that storage. In
        everyday code, containers and owning types usually handle those steps for you.
@@ -1051,6 +1055,20 @@ int main() {
     owner.reset();
     return !only &amp;&amp; could_read &amp;&amp; !watch.lock() ? 0 : 1;
 }</code></pre>
+      <p><b>Choosing an observer.</b> Use a raw pointer <code>T*</code> for a
+         borrow whose lifetime is guaranteed elsewhere, such as a synchronous
+         call where the caller keeps the object alive until the call returns.
+         The pointer carries an address; it does not become null when the
+         object dies.</p>
+      <p>Use <code>std::weak_ptr&lt;T&gt;</code> when a shared object's lifetime
+         may end before the observer uses it, such as a callback that runs
+         later. <code>lock()</code> checks for a remaining owner and acquires
+         shared ownership in one operation. Keep the returned
+         <code>shared_ptr</code> for the whole access; if it is empty, skip
+         the access. In the example, the first <code>lock()</code> succeeds,
+         and its temporary owner is released at the end of that statement.
+         After <code>owner.reset()</code> there is no owner left, so the second
+         <code>lock()</code> returns empty.</p>
       <div class="check"><b>Check:</b> why is the second <code>lock()</code> empty even though <code>watch</code> still exists? → <em>The observer keeps no ownership. <code>reset()</code> removed the last owner.</em></div>
       <details class="follow-ups">
         <summary>If they follow up...</summary>
