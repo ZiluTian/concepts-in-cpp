@@ -1,14 +1,38 @@
 ---
 name: Modern C++ Book Editing
-description: Write or revise a concepts-in-cpp chapter README as a bite-sized, self-checking teaching lesson — explain each concept in plain English, show a verbatim snippet, and test understanding inline — instead of a reference sheet the reader must reverse-engineer from the source.
+description: Design and revise the concepts-in-cpp book, from the primer's C++ mind map to self-checking chapters and the GitHub Pages reading experience. Teach the mental model first, then explain concrete behavior with runnable examples and inline checks.
 ---
 
 ## When to use
 
-Use this whenever you edit a chapter `README.md` in `concepts-in-cpp`, or add a new
-chapter. The failure mode to avoid: a "reference sheet" — a concept table plus a pile of
-"key takeaways" that dumps the reader into `main.cpp` with no prose. A beginner keen on
-modern C++ clicks a chapter from the site and needs to be *taught*, not handed source.
+Use this when editing a chapter, the primer or dictionary, or how the book is presented
+on `docs/index.html`. The failure mode to avoid is a reference sheet: a list of terms
+that makes the reader reverse-engineer the lesson from `main.cpp`.
+
+## Design the reading path before writing the details
+
+- **Open the primer with the language, not a running example.** Start with the C++
+  abstract machine, observable behavior, the as-if rule, and where undefined behavior
+  fits. Give readers a visual mind map: language and translation; objects and
+  lifetimes; standard library; execution and composition. Make the branches lead to
+  the relevant lessons. Keep the diagram and its terminology aligned in Markdown and
+  on the site.
+- **Give the overview real technical depth.** Explain what static typing and type
+  deduction do, what runtime dispatch or a checked cast can discover, how classes and
+  object lifetimes work, and why RAII and reference counting differ from tracing
+  garbage collection. Trace preprocessing → translation unit → compilation → linking →
+  loading and `main`. Distinguish language guarantees from implementation choices
+  such as stack placement, virtual tables, ABIs, and compiler feature support.
+- **Give each reading surface a job.** The overview connects the ideas; a primer card
+  teaches one decision with a small problem, a runnable example, and a prediction
+  check; the dictionary answers what a name or signature means; a chapter applies the
+  ideas to a project. Keep runnable examples inside the lessons and keep interview
+  follow-ups available after the main explanation.
+- **Use two independent flashcard decks on the site.** The primer and dictionary each
+  show one numbered card, with Previous, Next, and a numbered picker that includes
+  titles. A layout-only change preserves the text, examples, numbering order, and
+  follow-ups. Keep the decks keyboard-operable and the cards readable on a narrow
+  screen. The Markdown still works as a continuous document.
 
 ## The shape of a good chapter (mirror `01-concepts-geometry/README.md`)
 
@@ -17,9 +41,10 @@ modern C++ clicks a chapter from the site and needs to be *taught*, not handed s
 2. **Bite-sized sections**, one idea each (`## 1.1`, `## 1.2`, …). Each section is:
    - **Explain** the concept in 2–4 sentences of plain English — *why it exists* and
      *what changes*, not a restatement of the signature.
-   - **Show a small snippet copied verbatim** from the library (5–12 lines), with the
-     lines that matter annotated by `// <-` comments. Never paste a whole function body
-     the reader must decode.
+   - **Show the smallest complete example that proves the point.** Use the real
+     chapter code where it fits, and annotate the important lines with `// <-`.
+     A standalone teaching probe is useful when it isolates a language rule better
+     than the production function would.
    - **End with a `**Check:**` question and the answer inline** in the same paragraph
      style: `**Check:** why …? → *the answer, one or two sentences.*` This is the
      comprehension test; the reader answers in their head before moving on.
@@ -61,9 +86,9 @@ modern C++ clicks a chapter from the site and needs to be *taught*, not handed s
   deterministic). When the toolchain deviates from the standard's assumptions — MSVC
   ignores standard `[[no_unique_address]]`, iterator-debugging adds a per-container
   allocation — teach the deviation explicitly as a Check instead of papering over it.
-- **Audits are insertions, never rewrites.** Syntax-gap fixes insert new prose between
-  a snippet and its `**Check:**`; existing snippets, annotations, and Checks stay
-  byte-identical. Verify with `git diff --numstat`: zero deletions.
+- **Keep syntax-gap audits surgical.** If the code and explanation are correct, add
+  missing prose without rewriting them. Replace misleading text or broken examples
+  when correctness is the issue, then verify the replacement.
 
 - **Problem first, always.** Open each section with the concrete problem — what
   breaks, what error you'd get, what you can't express — *before* the construct that
@@ -78,9 +103,10 @@ modern C++ clicks a chapter from the site and needs to be *taught*, not handed s
 - **One variable at a time.** When comparing two constructs (SFINAE vs concepts,
   `if constexpr` vs plain `if`, partial-ordering overloads), change exactly one thing
   and name what outcome flips.
-- **Verbatim snippets.** Copy real code from the header; keep it short; annotate the
-  load-bearing line. If you can't find a short snippet, the concept may need its own
-  section rather than a bullet.
+- **Keep provenance visible.** Use chapter declarations verbatim when presenting
+  library code. If you are writing a separate teaching probe, define its functions
+  and types in the snippet. `auto p = make();` is incomplete teaching until the reader
+  can see where `make` comes from, what it returns, and what type `auto` deduces.
 - **Check questions test reasoning, not recall.** "Why does `distance` need
   `same_as<A,B>`?" beats "what does `distance` return?". The answer must be inline so
   the reader can self-grade immediately.
@@ -95,9 +121,41 @@ modern C++ clicks a chapter from the site and needs to be *taught*, not handed s
 - **Verify before committing.** Build and run: `cmake --build build --config Release`,
   `ctest --test-dir build -C Release`, and the demo exe. A README that claims a `static_assert`
   or a demo output must match what the code actually does — run it, don't assume.
-- **The site renders this file.** `docs/index.html` fetches each `README.md` and renders
-  it as the "in-depth" chapter body, so the formatting above is also what readers see on
-  GitHub Pages. Keep headings/anchors stable.
+
+## Turn questions and outside sources into lessons
+
+- **Teach the decision the reader is trying to make.** When two facilities seem
+  interchangeable, say what is shared, where their guarantees differ, and when to
+  choose each. For example, both raw and weak pointers can observe; a raw borrow
+  depends on an external lifetime guarantee, while `weak_ptr::lock()` attempts to
+  acquire a shared owner before access. Explain the distinction where the term first
+  appears, then demonstrate it in the relevant card or chapter.
+- **Credit and adapt outside material.** Read the source, link to the author at the
+  relevant section, and teach the idea with an original example suited to the book.
+  For a broad reference such as Wikipedia, extract the concepts that orient a reader
+  and group them by the mind map; leave history out of the primer. Keep proposed
+  features, design goals, and author opinions distinct from current guarantees.
+- **Show what each check actually establishes.** A concept can accept a comparator's
+  signature without proving its ordering laws. A bounds check can establish that an
+  index is valid without establishing that the caller may read the record. For
+  security, distinguish language safety (type, bounds, initialization, and lifetime)
+  from application controls such as authorization. Explain what tests and sanitizers
+  can detect without implying that a passing run proves safety.
+
+## Keep the repository and site in sync
+
+- **Use the chapter README for full lessons.** The site fetches it on demand when a
+  reader opens a chapter. Preserve existing section numbers and anchors; put new
+  material under a related section or give it a descriptive heading. If the primer
+  points to the lesson, verify the link on the actual reading surface.
+- **Mirror primer and dictionary changes deliberately.** Their flashcards are inlined
+  in `docs/index.html`, so changing the Markdown alone does not update the site.
+  Compare examples and checks across both surfaces. For a site change, try Previous,
+  Next, direct number selection, and mind-map links on desktop and a narrow viewport.
+  Code may scroll inside its block; the page itself should stay within the viewport.
+- **Publish by default.** Unless the user requests a dry run, commit and push the
+  requested book edits. If they affect the site, verify the Pages deployment and
+  check that the new text or behavior is live before reporting publication.
 
 ## Syntax-gap families (audit checklist)
 
@@ -183,7 +241,7 @@ hand-waving. Short paragraphs; every sentence carries information.
 ## Verification checklist
 
 - [ ] One-sentence thesis + "how to read" line present.
-- [ ] ≥ 6 bite-sized sections, each with explain + verbatim snippet + inline `**Check:**`.
+- [ ] ≥ 6 bite-sized sections, each with an explanation, a runnable snippet, and an inline `**Check:**`.
 - [ ] A `## … Run it yourself` section with real commands.
 - [ ] A `## … ❓ Interview` section with 4–6 Q/A pairs.
 - [ ] A small hands-on task with an insertion point and a verifying command.
@@ -195,7 +253,7 @@ hand-waving. Short paragraphs; every sentence carries information.
       cross-referenced to the primer dictionary) — sweep the families above.
 - [ ] Numeric/layout claims measured on the target toolchain (probe + `reserve()`
       where counts must be deterministic), not quoted from folklore.
-- [ ] Audit-style edits are pure insertions: `git diff --numstat` shows 0 deletions.
+- [ ] Syntax-gap-only edits preserve existing code and checks; correctness fixes are verified.
 - [ ] Every snippet compiles as shown (complete program, or dependency preamble with
       includes + verbatim user-defined declarations + provenance); snippets that claim
       an output were executed and match.
