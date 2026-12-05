@@ -274,6 +274,14 @@ prevent it** here. Update the existing entry if it already covers the same cause
     without the source's branding. When material is adapted for a domain-neutral
     publication, also drop the source's name from public prose. Keep provenance notes
     in private files such as this skill.
+15. **A warning read as a compile failure.** The casts card ran `dynamic_cast`
+    directly on an object whose dynamic type the compiler already knew was `Base`,
+    so GCC warned "can never succeed"; the runner's output stripper only removed SGR
+    color codes, so raw `[K` erase sequences also leaked into the panel. Two causes,
+    two rules: route a checked cast through a function whose parameter has an
+    unknown dynamic type, and verify every snippet produces zero diagnostics — not
+    just exit code 0. Strip every CSI escape sequence from runner output, not only
+    color codes.
 
 ## Snippets: executable or explicitly dependent
 

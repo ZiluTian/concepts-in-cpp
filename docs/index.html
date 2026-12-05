@@ -701,6 +701,10 @@ int main() {
       <pre><code class="language-cpp">struct Base { virtual ~Base() = default; };
 struct Derived : Base {};
 
+bool is_derived(Base&amp; base) {  // dynamic type unknown here
+    return dynamic_cast&lt;Derived*&gt;(&amp;base) != nullptr;
+}
+
 int main() {
     constexpr int n = static_cast&lt;int&gt;(3.99);
     static_assert(n == 3);
@@ -711,10 +715,10 @@ int main() {
     const int&amp; view = value;
     const_cast&lt;int&amp;&gt;(view) = 2;
     return dynamic_cast&lt;Derived*&gt;(base) == &amp;object &amp;&amp;
-           dynamic_cast&lt;Derived*&gt;(&amp;plain) == nullptr &amp;&amp; value == 2 ? 0 : 1;
+           !is_derived(plain) &amp;&amp; value == 2 ? 0 : 1;
 }</code></pre>
       <div class="cost"><b>Cost / pitfall:</b> a checked downcast can cost runtime work; an unchecked downcast requires you to prove the object's type yourself. See <a href="https://github.com/ZiluTian/concepts-in-cpp/blob/main/09-core-cpp/README.md#95-casts--keywords-one-job-each">Chapter 09 §9.4–9.5</a> for more examples.</div>
-      <div class="check"><b>Check:</b> why does the cast of <code>&amp;plain</code> return null? → <em><code>plain</code> is an actual <code>Base</code> object; it has no enclosing <code>Derived</code> object to point to.</em></div>
+      <div class="check"><b>Check:</b> why does <code>is_derived(plain)</code> return false? → <em><code>plain</code> is an actual <code>Base</code> object; it has no enclosing <code>Derived</code> object to point to. The cast inspects the dynamic type at runtime, and the answer is no.</em></div>
       <details class="follow-ups">
         <summary>If they follow up...</summary>
         <ol class="fus">
@@ -2473,7 +2477,7 @@ const primerRunner = (() => {
   const context = runner.querySelector('#runner-example');
   const buttons = form.querySelectorAll('button');
   const prompt = output.textContent;
-  const ansi = /\x1b\[[0-9;]*m/g;
+  const ansi = /\x1b\[[0-9;?]*[ -\/]*[@-~]/g;
 
   function seedFor(card){
     const example = card?.querySelector('pre code.language-cpp');

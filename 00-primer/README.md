@@ -279,6 +279,10 @@ Turning `3.99` into `3` and checking whether a base pointer actually points to a
 struct Base { virtual ~Base() = default; };
 struct Derived : Base {};
 
+bool is_derived(Base& base) {  // dynamic type unknown here
+    return dynamic_cast<Derived*>(&base) != nullptr;
+}
+
 int main() {
     constexpr int n = static_cast<int>(3.99);
     static_assert(n == 3);
@@ -289,13 +293,13 @@ int main() {
     const int& view = value;
     const_cast<int&>(view) = 2;
     return dynamic_cast<Derived*>(base) == &object &&
-           dynamic_cast<Derived*>(&plain) == nullptr && value == 2 ? 0 : 1;
+           !is_derived(plain) && value == 2 ? 0 : 1;
 }
 ```
 
 **Cost / pitfall:** a checked downcast can cost runtime work; an unchecked downcast requires you to prove the object's type yourself. See [Chapter 09 §9.4–9.5](../09-core-cpp/README.md#95-casts--keywords-one-job-each) for more examples.
 
-**Check:** why does the cast of `&plain` return null? → *`plain` is an actual `Base` object; it has no enclosing `Derived` object to point to.*
+**Check:** why does `is_derived(plain)` return false? → *`plain` is an actual `Base` object; it has no enclosing `Derived` object to point to. The cast inspects the dynamic type at runtime, and the answer is no.*
 
 **If they follow up…**
 
