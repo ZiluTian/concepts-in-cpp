@@ -29,10 +29,12 @@ that makes the reader reverse-engineer the lesson from `main.cpp`.
   ideas to a project. Keep runnable examples inside the lessons and keep interview
   follow-ups available after the main explanation.
 - **Use two independent flashcard decks on the site.** The primer and dictionary each
-  show one numbered card, with Previous, Next, and a numbered picker that includes
-  titles. A layout-only change preserves the text, examples, numbering order, and
-  follow-ups. Keep the decks keyboard-operable and the cards readable on a narrow
-  screen. The Markdown still works as a continuous document.
+  show one numbered card. Keep the numbered picker with titles above the deck, and
+  put Previous and Next in a sticky footer beside the active card, so a reader can
+  advance without scrolling back up. Advancing should reveal the start of the
+  new card while keeping keyboard focus on the button. A layout-only change preserves
+  the text, examples, numbering order, and follow-ups. The Markdown still works as
+  a continuous document.
 
 ## The shape of a good chapter (mirror `01-concepts-geometry/README.md`)
 
@@ -150,8 +152,9 @@ that makes the reader reverse-engineer the lesson from `main.cpp`.
   points to the lesson, verify the link on the actual reading surface.
 - **Mirror primer and dictionary changes deliberately.** Their flashcards are inlined
   in `docs/index.html`, so changing the Markdown alone does not update the site.
-  Compare examples and checks across both surfaces. For a site change, try Previous,
-  Next, direct number selection, and mind-map links on desktop and a narrow viewport.
+  Compare examples and checks across both surfaces, including the browser's rendered
+  text. For a site change, try Previous and Next from midway down a long card,
+  direct number selection, and mind-map links on desktop and a narrow viewport.
   Code may scroll inside its block; the page itself should stay within the viewport.
 - **Publish by default.** Unless the user requests a dry run, commit and push the
   requested book edits. If they affect the site, verify the Pages deployment and
@@ -194,6 +197,9 @@ where every gap found so far lived:
 
 ## Failure modes observed (do not repeat)
 
+When feedback exposes a recurring problem, record **why it happened** and **how to
+prevent it** here. Update the existing entry if it already covers the same cause.
+
 1. **Verbatim became the goal instead of the means.** "Copy real code" produced
    fragments that were true to the source but insufficient for the reader:
    `parse(...)` appeared in a snippet with no declaration, no includes, and no
@@ -210,6 +216,31 @@ where every gap found so far lived:
    declarators and template-parameter lists — syntactic gaps — but not provenance
    (where does this name come from, and can I compile this?). Both families must be
    swept on every pass.
+5. **A worked example took the place of the primer overview.** It traced one
+   program but didn't give readers a map of the language. Start with the abstract
+   machine and show how typing, objects, storage, the library, and translation relate.
+   A map with labels alone is too thin: give each branch a short explanation of the
+   mechanisms it covers, including compile-time vs. runtime decisions and how a
+   program is built and run. Introduce examples after readers know which question
+   each example answers.
+6. **An escaped cast rendered as `static_cast&lt;T&gt;(v)`.** The Markdown-to-HTML
+   conversion escaped the text, then escaped it again while processing inline code
+   nested in bold or italic. Escape raw text once at the HTML boundary. Verify
+   `textContent` in the actual browser card: it should be `static_cast<T>(v)`,
+   including when nested in formatting. Check nearby cards for the same bug.
+7. **Navigation worked but was out of reach while reading.** Previous and Next were
+   tested at the picker above the card, so the test missed the long-card reading
+   path. Put the buttons beside the active content and test from below the picker:
+   advance, confirm the next card begins in view, and check that the navigation
+   stays reachable while reading on mobile as well as desktop.
+8. **A definition left the choice unexplained.** Saying that `weak_ptr` observes
+   without owning also describes a raw borrow, so the reader still couldn't choose.
+   Explain whose responsibility it is to keep the object alive and what happens if
+   that guarantee cannot be made. Use that same comparison pattern for other
+   look-alike facilities.
+9. **A previous dry run became an unnecessary publication gate.** A request for a
+   preview applied to that task. The normal workflow is to commit and push unless
+   the user requests a dry run for the current change.
 
 ## Snippets: executable or explicitly dependent
 
