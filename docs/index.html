@@ -735,6 +735,10 @@ int main() {
 }</code></pre>
       <div class="cost"><b>Cost / pitfall:</b> invalidation itself is safe. The bug is using an iterator after it has been invalidated. A clean compile or a passing Debug run cannot prove these bugs are absent.</div>
       <div class="check"><b>Check:</b> why take <code>first</code> after calling <code>push_back</code>? → <em>If the append replaces the buffer, <code>first</code> will refer to the current buffer rather than the old one.</em></div>
+      <p>For a security review, group these checks by <b>type, bounds, initialization,
+         and lifetime</b>. <a href="https://github.com/ZiluTian/concepts-in-cpp/blob/main/09-core-cpp/README.md#security-language-safety-is-one-layer">Chapter 09: Security</a>
+         shows how to validate an index before reading a record and why that check
+         doesn't authorize a caller to see it.</p>
       <details class="follow-ups">
         <summary>If they follow up...</summary>
         <ol class="fus">
@@ -2002,7 +2006,7 @@ const CHAPTERS = [
    learn:["RAII","move-only semantics","unique_ptr custom deleters","shared_ptr / weak_ptr cycles","exception safety"]},
    {n:"09",dir:"09-core-cpp",title:"core-cpp",theme:"Core C++: language, object model & STL",
     explain:"The catch-all deep dive into the language itself: construction/destruction order, copy elision vs NRVO, noexcept moves, UB and bit_cast, casts and keywords, layout/alignment/padding, ODR and linking, lambdas and std::function, floating-point traps, STL internals, and exception-safety guarantees - every claim proven by static_assert or a runtime check.",
-    learn:["ctor/dtor order","NRVO & elision","move_if_noexcept","bit_cast & UB","layout/padding","ODR & linking","STL internals","exception safety"]},
+     learn:["ctor/dtor order","NRVO & elision","move_if_noexcept","bit_cast & UB","layout/padding","ODR & linking","STL internals","exception safety","security & language safety"]},
 ];
 // ---- render chapters ----------------------------------------------------
 const cardsEl = document.getElementById('cards');

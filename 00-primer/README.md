@@ -365,6 +365,11 @@ int main() {
 
 **Check:** why take `first` after calling `push_back`? → *If the append replaces the buffer, `first` will refer to the current buffer rather than the old one.*
 
+For a security review, group these checks by **type, bounds, initialization,
+and lifetime**. [Chapter 09: Security](../09-core-cpp/README.md#security-language-safety-is-one-layer)
+shows how to validate an index before reading a record and why that check
+doesn't authorize a caller to see it.
+
 **If they follow up…**
 
 - **Q:** what can help you find these bugs? **A:** AddressSanitizer can catch many out-of-bounds and use-after-free accesses; ThreadSanitizer detects data races. UndefinedBehaviorSanitizer checks selected UB cases, and Valgrind's Memcheck can flag uses of uninitialized values.

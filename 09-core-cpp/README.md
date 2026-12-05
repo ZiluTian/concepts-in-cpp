@@ -963,6 +963,102 @@ the only step that can throw — happens in the parameter, before the assignment
 touches `*this` at all. If it throws, `*this` was never modified. In the reference form,
 the copy happens after you may have already started mutating `*this`.*
 
+## Security: language safety is one layer
+
+A text field asks for a record by index. Before reading it, the program must
+answer two separate questions: **is this a valid index, and is this caller
+allowed to read that record?** C++ can help enforce the first check; the
+application still has to enforce the second.
+
+Herb Sutter's [C++ safety, in context](https://herbsutter.com/2024/03/11/safety-in-context/)
+distinguishes **software security** (protecting assets against deliberate
+misuse), **software safety** (avoiding unintended harm), and **language
+safety** (the guarantees the language and library provide). Language safety
+supports both goals. The article groups common C++ risks into four areas:
+
+1. **Type.** Operate on the object as the type it actually has. When a
+   polymorphic downcast depends on the runtime type, `dynamic_cast<T*>(p)`
+   checks it and returns null on failure (§9.5); an unchecked downcast
+   leaves that responsibility with you.
+2. **Bounds.** Keep a sequence's length with its data and check any position
+   supplied from outside. `std::span<T>` from `<span>` carries the extent
+   of a contiguous sequence, but portable code cannot assume `operator[]`
+   rejects an invalid index.
+3. **Initialization.** Give an object a meaningful initial state and
+   verify that operations such as parsing succeeded. Initializing an index
+   to zero makes it usable as an object; it does not make zero a valid
+   substitute for a failed parse.
+4. **Lifetime.** Keep the owner alive for the entire access. A span or
+   string view borrows storage; neither keeps it alive. Returning a small
+   value by copy can avoid handing the caller a reference into that storage.
+
+Here the allowed format is a whole unsigned decimal index. `std::from_chars`
+from `<charconv>` parses the character range and returns a stopping pointer
+and an error code. Require both a successful code (`std::errc{}` from
+`<system_error>`) and consumption of the whole field. The result is
+`std::optional<int>` from `<optional>`: a copied record value or no value.
+
+```cpp
+#include <charconv>     // std::from_chars
+#include <cstddef>      // std::size_t
+#include <optional>     // std::optional, std::nullopt (no value)
+#include <span>         // std::span: borrows contiguous records and their size
+#include <string_view>  // std::string_view: borrows the request text
+#include <system_error> // std::errc
+
+std::optional<int> read_record(std::span<const int> records,
+                               std::string_view request) {
+    if (request.empty()) return std::nullopt;
+
+    std::size_t index{};
+    const char* end = request.data() + request.size();
+    const auto [next, error] = std::from_chars(request.data(), end, index);
+    if (error != std::errc{} || next != end || index >= records.size())
+        return std::nullopt;
+
+    return records[index]; // <- parsed completely, in bounds, copied by value
+}
+
+int main() {
+    const int records[]{10, 42}; // <- lives throughout every call
+    const auto value = read_record(records, "1");
+    return value && *value == 42
+        && !read_record(records, "2") && !read_record(records, "1x")
+        && !read_record(records, "-1") && !read_record(records, "") ? 0 : 1;
+}
+```
+
+The parser rejects a partial match like `"1x"` even though the initial digit
+is valid. It rejects `"2"` because two records give valid indices `0` and `1`.
+The rejection is ordinary control flow, so it remains active in Release.
+
+**Check:** if `"1"` passes, is it safe to send record 1 to the caller? →
+*The example has shown that reading the element is in bounds. The application
+must still authenticate the caller and check permission to read that record.*
+
+### Safer defaults and what tools can verify
+
+Sutter argues for making established rules the default and requiring
+deliberate opt-outs. His article discusses proposals such as automatic
+bounds checks and stricter lifetime checks; these are not guarantees you can
+assume on every C++ toolchain.
+
+- **At build time**, enable compiler warnings and static analysis. They
+  can catch some uninitialized reads and dangling references without having
+  to execute the particular path.
+- **In tests**, run sanitizers supported by your toolchain. AddressSanitizer
+  can catch many out-of-bounds and use-after-free accesses on executed paths;
+  UndefinedBehaviorSanitizer checks selected cases of undefined behavior.
+  Passing a sanitizer run does not establish that untested paths are safe.
+- **At the application boundary**, enforce authorization, keep credentials
+  out of source, patch dependencies, and limit process permissions. Those
+  controls still matter in a memory-safe language.
+
+**Check:** what should you test here in addition to the happy path? →
+*Empty input, a negative index, trailing characters, an index too large to
+represent, and the first index past the end. Separately test that a caller
+without permission cannot retrieve a record even when its index is valid.*
+
 ## 9.12 Your turn: make the compiler grade your layout prediction
 
 One small task, five minutes, in `include/core/core.hpp`:
