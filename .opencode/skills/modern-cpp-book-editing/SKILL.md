@@ -254,6 +254,11 @@ prevent it** here. Update the existing entry if it already covers the same cause
     expanded inline before the reader reached a card. Keep the map on the first pass
     and put additional detail in an expandable section so readers can decide when to
     read it.
+12. **Interview rehearsal revolved around one question.** The standards prompt was
+    useful, but it didn't exercise the rest of the primer. Use the interview guide's
+    quick-reference section to select varied C++ questions, group them by topic, and
+    point readers to the relevant chapters. Omit industry-specific questions and
+    framing.
 
 ## Snippets: executable or explicitly dependent
 

@@ -1049,7 +1049,12 @@ int main() {
 
 ---
 
-## Interview rehearsal: C++20, C++23, and C++26
+## Interview rehearsal
+
+These prompts adapt the *C++ Interview Preparation Guide*'s quick-reference
+questions. Answer aloud before opening the suggested chapters.
+
+### Modern C++ by version
 
 1. **Pick three or four features from each of C++20, C++23, and C++26.**
    For each, explain the problem it solves, show a short runnable example,
@@ -1065,5 +1070,67 @@ int main() {
 3. **Defend one trade-off.** If you say a feature is cheaper, identify what
    it avoids (a copy, allocation, or runtime dispatch) and what the caller
    still has to do. How would you verify the claim?
+
+### Construction, moves, and ownership
+
+1. What determines the order in which class members are initialized? What
+   happens if one member reads another that is declared later?
+2. What do `std::move` and `std::forward<T>` do by themselves? Why would a
+   forwarding wrapper use one rather than the other?
+3. How does RAII handle an early return or an exception? How can a resource
+   member let its enclosing class follow the rule of zero?
+4. What does a `std::shared_ptr` control block track? Why can sharing ownership
+   be thread-safe without making writes to the managed object thread-safe?
+   How would you break an ownership cycle?
+
+Review [Chapter 08: Resource management](../08-resource-management/README.md)
+and [Chapter 09: Core C++](../09-core-cpp/README.md).
+
+### Object model, generic code, and builds
+
+1. Which override runs when a base constructor calls a virtual function on
+   the object being built? Why does ordinary deletion through a base pointer
+   need a virtual destructor when the object is actually derived?
+2. When is a pointer downcast checked at runtime? How would you inspect a
+   value's bits without reading its storage through an incompatible pointer?
+3. Which of `constexpr`, `consteval`, and `constinit` constrains a function
+   call, and which constrains initialization of a variable? Give a use for each.
+4. What is a translation unit? Why are template definitions usually visible in
+   headers, and how does a missing definition at link time differ from a type error?
+
+Review [Chapter 01: Concepts](../01-concepts-geometry/README.md),
+[Chapter 04: Compile-time evaluation](../04-consteval-dsl/README.md), and
+[Chapter 09: Core C++](../09-core-cpp/README.md).
+
+### Standard library and performance
+
+1. Why might a vector copy its existing elements when it reallocates even
+   though the element type has a move constructor? What changes if copying
+   is unavailable?
+2. Which vector iterators are invalidated by an append with and without
+   reallocation? What happens to iterators and references when an unordered
+   map rehashes?
+3. Why can iteration through a vector be faster than iteration through a
+   linked list despite both taking linear time? What would you measure?
+4. When is capturing by reference in a lambda safe? What flexibility does
+   `std::function` add when storing a callback, and what can it cost?
+
+Review [Chapter 02: Ranges](../02-ranges-stream/README.md) and
+[Chapter 09: Core C++](../09-core-cpp/README.md).
+
+### Concurrency
+
+1. When does an acquire load make a producer's earlier writes visible to
+   the consumer? When would relaxed ordering be enough instead, and what
+   does sequential consistency add?
+2. Why can `compare_exchange_weak` fail even when its expected value still
+   matches? What must the retry loop do after a failed exchange?
+3. Why recheck a condition-variable predicate after waking? Can a
+   notification alone tell you that there is work to do?
+4. In a single-producer, single-consumer queue, who writes each index?
+   Which operation publishes a new element, and what must happen before
+   its slot can be reused?
+
+Review [Chapter 06: Concurrency](../06-concurrency-lockfree/README.md).
 
 *Next: the [dictionary](dictionary.md) — every important standard name and keyword, defined by signature.*

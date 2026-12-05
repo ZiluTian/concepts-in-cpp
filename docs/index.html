@@ -1429,7 +1429,10 @@ int main() {
     </div>
   </div>
   <details class="primer-map interview-rehearsal" id="interview-rehearsal">
-    <summary>Interview rehearsal: C++20, C++23, and C++26</summary>
+    <summary>Interview rehearsal</summary>
+    <p>These prompts adapt the <cite>C++ Interview Preparation Guide</cite>'s
+       quick-reference questions. Answer aloud before opening the suggested chapters.</p>
+    <h4>Modern C++ by version</h4>
     <ol>
       <li><strong>Pick three or four features from each of C++20, C++23, and C++26.</strong>
           For each, explain the problem it solves, show a short runnable example,
@@ -1450,6 +1453,69 @@ int main() {
           identify what it avoids (a copy, allocation, or runtime dispatch) and what
           the caller still has to do. How would you verify the claim?</li>
     </ol>
+    <h4>Construction, moves, and ownership</h4>
+    <ol>
+      <li>What determines the order in which class members are initialized?
+          What happens if one member reads another that is declared later?</li>
+      <li>What do <code>std::move</code> and <code>std::forward&lt;T&gt;</code> do by
+          themselves? Why would a forwarding wrapper use one rather than the other?</li>
+      <li>How does RAII handle an early return or an exception? How can a
+          resource member let its enclosing class follow the rule of zero?</li>
+      <li>What does a <code>std::shared_ptr</code> control block track? Why can
+          sharing ownership be thread-safe without making writes to the managed
+          object thread-safe? How would you break an ownership cycle?</li>
+    </ol>
+    <p>Review <a href="#chapter-08">Chapter 08: Resource management</a> and
+       <a href="#chapter-09">Chapter 09: Core C++</a>.</p>
+
+    <h4>Object model, generic code, and builds</h4>
+    <ol>
+      <li>Which override runs when a base constructor calls a virtual function
+          on the object being built? Why does ordinary deletion through a base
+          pointer need a virtual destructor when the object is actually derived?</li>
+      <li>When is a pointer downcast checked at runtime? How would you inspect
+          a value's bits without reading its storage through an incompatible pointer?</li>
+      <li>Which of <code>constexpr</code>, <code>consteval</code>, and
+          <code>constinit</code> constrains a function call, and which constrains
+          initialization of a variable? Give a use for each.</li>
+      <li>What is a translation unit? Why are template definitions usually
+          visible in headers, and how does a missing definition at link time
+          differ from a type error?</li>
+    </ol>
+    <p>Review <a href="#chapter-01">Chapter 01: Concepts</a>,
+       <a href="#chapter-04">Chapter 04: Compile-time evaluation</a>, and
+       <a href="#chapter-09">Chapter 09: Core C++</a>.</p>
+
+    <h4>Standard library and performance</h4>
+    <ol>
+      <li>Why might a vector copy its existing elements when it reallocates even
+          though the element type has a move constructor? What changes if copying
+          is unavailable?</li>
+      <li>Which vector iterators are invalidated by an append with and without
+          reallocation? What happens to iterators and references when an
+          unordered map rehashes?</li>
+      <li>Why can iteration through a vector be faster than iteration through a
+          linked list despite both taking linear time? What would you measure?</li>
+      <li>When is capturing by reference in a lambda safe? What flexibility
+          does <code>std::function</code> add when storing a callback, and what can it cost?</li>
+    </ol>
+    <p>Review <a href="#chapter-02">Chapter 02: Ranges</a> and
+       <a href="#chapter-09">Chapter 09: Core C++</a>.</p>
+
+    <h4>Concurrency</h4>
+    <ol>
+      <li>When does an acquire load make a producer's earlier writes visible to
+          the consumer? When would relaxed ordering be enough instead, and what
+          does sequential consistency add?</li>
+      <li>Why can <code>compare_exchange_weak</code> fail even when its expected
+          value still matches? What must the retry loop do after a failed exchange?</li>
+      <li>Why recheck a condition-variable predicate after waking? Can a
+          notification alone tell you that there is work to do?</li>
+      <li>In a single-producer, single-consumer queue, who writes each index?
+          Which operation publishes a new element, and what must happen before
+          its slot can be reused?</li>
+    </ol>
+    <p>Review <a href="#chapter-06">Chapter 06: Concurrency</a>.</p>
   </details>
 </section>
 
