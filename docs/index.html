@@ -438,6 +438,97 @@ template&lt;class T&gt; void k(T&amp;);      k(1);   // ERROR: lvalue ref, rvalu
       </ol>
     </div>
     <div class="pcard">
+      <div class="term">the four casts: one job each</div>
+      <ol class="steps">
+        <li><b><code>static_cast&lt;T&gt;(v)</code></b> names the target type <code>T</code>. It handles conversions such as <code>double</code> to <code>int</code> (discarding the fractional part) and permitted downcasts from base to derived. A downcast to the wrong derived type is undefined behavior (UB).</li>
+        <li><b><code>dynamic_cast&lt;T&gt;(v)</code></b> checks a downcast at runtime using runtime type information (RTTI). The source class must be polymorphic (have a virtual function). On mismatch a pointer cast returns <code>nullptr</code>; a reference cast throws <code>std::bad_cast</code> (declared in <code>&lt;typeinfo&gt;</code>).</li>
+        <li><b><code>reinterpret_cast&lt;T&gt;(v)</code></b> can convert a pointer to a different pointer type without converting the pointed-to object. Using that pointer to read an incompatible type can violate strict aliasing. To copy a value&#39;s bit representation into a suitable same-size, trivially copyable type, use C++20&#39;s <code>std::bit_cast&lt;T&gt;(v)</code> from <code>&lt;bit&gt;</code>.</li>
+        <li><b><code>const_cast&lt;T&gt;(v)</code></b> can remove <code>const</code> from a pointer or reference. In the example, <code>view</code> refers to the non-const <code>value</code>, so the write is legal. Writing to an object that was actually declared <code>const</code> is UB.</li>
+      </ol>
+      <pre><code>struct Base { virtual ~Base() = default; };
+struct Derived : Base {};
+
+int main() {
+    constexpr int n = static_cast&lt;int&gt;(3.99);
+    static_assert(n == 3);
+    Derived object;
+    Base* base = &amp;object;
+    Base plain;
+    int value = 1;
+    const int&amp; view = value;
+    const_cast&lt;int&amp;&gt;(view) = 2;
+    return dynamic_cast&lt;Derived*&gt;(base) == &amp;object &amp;&amp;
+           dynamic_cast&lt;Derived*&gt;(&amp;plain) == nullptr &amp;&amp; value == 2 ? 0 : 1;
+}</code></pre>
+      <div class="cost"><b>Cost / pitfall:</b> a checked downcast can cost runtime work; an unchecked downcast requires you to prove the object&#39;s type yourself. See <a href="https://github.com/ZiluTian/concepts-in-cpp/blob/main/09-core-cpp/README.md#95-casts--keywords-one-job-each">Chapter 09 &#167;9.4–9.5</a> for more examples.</div>
+      <ol class="fus">
+        <li><b>Q:</b> why check the result of a pointer <code>dynamic_cast</code>? <b>A:</b> a mismatch returns <code>nullptr</code>, so only dereference the result after checking it.</li>
+        <li><b>Q:</b> does <code>reinterpret_cast&lt;float*&gt;(&amp;value)</code> make <code>value</code> a <code>float</code>? <b>A:</b> no. The original object is still an <code>int</code>; reading it as a <code>float</code> violates the type-access rules.</li>
+        <li><b>Q:</b> what if <code>value</code> were declared <code>const int</code>? <b>A:</b> the <code>const_cast</code> could still compile, but writing through its result would be UB.</li>
+      </ol>
+    </div>
+    <div class="pcard">
+      <div class="term">keywords with more than one meaning</div>
+      <ol class="steps">
+        <li><b><code>inline</code></b> — an exception to the one-definition rule (ODR): a function or variable can have matching definitions in multiple translation units under the ODR&#39;s conditions. The compiler may inline calls with or without this specifier.</li>
+        <li><b><code>static</code></b> — four meanings: namespace scope (internal linkage), function scope (persistent local, with dynamic initialization on first execution of the declaration), static data member (shared by instances), static member function (no <code>this</code>).</li>
+        <li><b><code>volatile</code></b> — makes accesses through a volatile-qualified expression observable, useful for interfaces such as memory-mapped hardware. It gives no atomicity or synchronization between threads.</li>
+        <li><b><code>mutable</code></b> — a member that may be modified inside a <code>const</code> method: bookkeeping (counters, caches, mutexes) that does not change the object&#39;s observable state.</li>
+        <li><b><code>explicit</code></b> — the constructor takes one argument but refuses implicit conversion: <code>Counter(2)</code> works, <code>Counter c = 2;</code> is ill-formed.</li>
+        <li><b><code>override</code> / <code>final</code></b> — <code>override</code> makes the compiler verify you really override a base virtual; <code>final</code> seals a method (no further overriding) or a class (no further derivation) — and lets the compiler devirtualize.</li>
+        <li><b><code>noexcept</code></b> — declares that exceptions cannot escape the function. If one does, C++ calls <code>std::terminate()</code> (the termination handler, declared in <code>&lt;exception&gt;</code>). The <code>noexcept</code> operator, as in <code>noexcept(f())</code>, checks whether a call is potentially throwing without running it.</li>
+      </ol>
+      <pre><code>struct Base { virtual int draw() const { return 0; } };
+struct Circle final : Base {
+    int draw() const override { return 1; }
+};
+struct Counter {
+    int value;
+    explicit Counter(int initial) : value(initial) {}
+    mutable int hits = 0;
+    int read() const { ++hits; return value; }
+};
+
+int main() {
+    const Counter counter(2);
+    const Circle circle;
+    const Base&amp; base = circle;
+    return counter.read() == 2 &amp;&amp; counter.hits == 1 &amp;&amp; base.draw() == 1 ? 0 : 1;
+}</code></pre>
+      <div class="cost"><b>Cost / pitfall:</b> protect shared mutable state with atomics or a mutex. <code>volatile</code> does not make a shared flag safe to read while another thread writes it.</div>
+      <ol class="fus">
+        <li><b>Q:</b> what are the four meanings of <code>static</code>? <b>A:</b> namespace-scope internal linkage; function-local static storage (initialized once, thread-safely since C++11); a static data member (one per class); a static member function (no <code>this</code>). None of them means &quot;fast&quot;.</li>
+        <li><b>Q:</b> can a <code>noexcept</code> function catch an exception internally? <b>A:</b> yes; termination occurs only if the exception escapes the function.</li>
+        <li><b>Q:</b> when does <code>override</code> earn its keep? <b>A:</b> it turns silent bugs into compile errors — a typo&#39;d signature would otherwise hide as a new non-overriding function instead of overriding.</li>
+      </ol>
+    </div>
+    <div class="pcard">
+      <div class="term">classic traps: the quick-fire list</div>
+      <p>The five traps interviewers fire, each with its mechanism — and the card that proves it in depth:</p>
+      <ol class="steps">
+        <li><b>Reading an uninitialized local <code>int</code></b> — <code>int x;</code> gives you no usable value. Reading it is undefined behavior through C++23; C++26 classifies this ordinary local-variable case as erroneous behavior. Write <code>int x{}</code> for zero.</li>
+        <li><b>Data races on non-atomics</b> — two threads touch the same memory, at least one writes, no synchronization → UB, not &quot;slow&quot;. See <i>atomics &amp; memory order</i>.</li>
+        <li><b><code>const_cast</code> on a truly-const object</b> — writing through it is UB; legal only when the object was never const (casts card).</li>
+        <li><b>Strict-aliasing violations</b> — punning via <code>reinterpret_cast</code> + dereference is UB; use <code>std::bit_cast</code> or <code>memcpy</code>. See <i>the object model</i>.</li>
+        <li><b>Iterator invalidation</b> — <code>push_back</code> may reallocate; every iterator and reference into the old buffer dangles. See <i>algorithms over loops</i>.</li>
+      </ol>
+      <pre><code>#include &lt;vector&gt;  // std::vector is a resizable contiguous array.
+
+int main() {
+    int x{};
+    std::vector&lt;int&gt; values{1, 2};
+    values.push_back(3);             // Append before taking an iterator.
+    auto first = values.begin();     // Get the iterator for the current buffer.
+    return x == 0 &amp;&amp; *first == 1 ? 0 : 1;
+}</code></pre>
+      <div class="cost"><b>Cost / pitfall:</b> invalidation itself is safe. The bug is using an iterator after it has been invalidated. A clean compile or a passing Debug run cannot prove these bugs are absent.</div>
+      <ol class="fus">
+        <li><b>Q:</b> what can help you find these bugs? <b>A:</b> AddressSanitizer can catch many out-of-bounds and use-after-free accesses; ThreadSanitizer detects data races. UndefinedBehaviorSanitizer checks selected UB cases, and Valgrind&#39;s Memcheck can flag uses of uninitialized values.</li>
+        <li><b>Q:</b> does <code>push_back</code> always invalidate <code>first</code>? <b>A:</b> it invalidates iterators to existing elements if it reallocates. The old end iterator is invalidated even without reallocation.</li>
+        <li><b>Q:</b> can compiler warnings catch every case? <b>A:</b> no. MSVC can diagnose a direct uninitialized read with C4700, but a stale iterator may compile without a warning.</li>
+      </ol>
+    </div>
+    <div class="pcard">
       <div class="term">the rule of five</div>
       <ol class="steps">
         <li>The <b>five special members</b>: destructor, copy ctor, copy assign, move ctor,
@@ -1238,6 +1329,29 @@ if(flag.load(std::memory_order_acquire)==1)
          decltype(x_ref) is T&amp;, decltype((x)) adds a reference. decltype(auto) preserves
          exactly what the expression would yield.</p>
       <code class="sig">decltype(x.f) g;  // type of member f, exactly</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">explicit</div>
+      <p>A constructor (or conversion operator) marked explicit refuses implicit conversion:
+          Counter(2) and Counter{2} work, but Counter c = 2; is ill-formed. One-argument
+          constructors stop becoming silent conversions.</p>
+      <code class="sig">explicit Counter(int);</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">override</div>
+      <p>Declares "this member must override a virtual of the base": if no matching base
+          virtual exists — typo'd name, wrong signature, missing const — it is a compile
+          error instead of a silently new, non-overriding function.</p>
+      <code class="sig">void draw() const override;</code>
+    </div>
+    <div class="dentry">
+      <span class="dcat">keyword</span>
+      <div class="dterm">final</div>
+      <p>Seals a virtual function (no further overriding) or a whole class (no further
+          derivation). Knowing a call target is final also lets the compiler devirtualize it.</p>
+      <code class="sig">struct Seal final {};  // or, inside a class: virtual void f() final;</code>
     </div>
     <div class="dentry">
       <span class="dcat">std:: function</span>

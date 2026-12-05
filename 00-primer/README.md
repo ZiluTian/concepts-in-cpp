@@ -83,6 +83,107 @@ template<class T> void k(T&);      k(1);   // ERROR: lvalue ref, rvalue arg
 - **Q:** why does `auto& r = make();` fail but `auto&& rr = make();` compile? **A:** `auto&` is `T&` — an lvalue ref cannot bind a prvalue; `auto&&` deduces `T = U`, which collapses to `U&&` and binds.
 - **Q:** what does `f(T&&)` deduce from a string literal? **A:** the literal is an lvalue array, so `T` deduces as `const char (&)[N]` — an lvalue ref to the array; that is how the ch04 constructor sees `N`.
 
+### the four casts: one job each
+
+1. **`static_cast<T>(v)`** names the target type `T`. It handles conversions such as `double` to `int` (discarding the fractional part) and permitted downcasts from base to derived. A downcast to the wrong derived type is undefined behavior (UB).
+2. **`dynamic_cast<T>(v)`** checks a downcast at runtime using runtime type information (RTTI). The source class must be polymorphic (have a virtual function). On mismatch a pointer cast returns `nullptr`; a reference cast throws `std::bad_cast` (declared in `<typeinfo>`).
+3. **`reinterpret_cast<T>(v)`** can convert a pointer to a different pointer type without converting the pointed-to object. Using that pointer to read an incompatible type can violate strict aliasing. To copy a value's bit representation into a suitable same-size, trivially copyable type, use C++20's `std::bit_cast<T>(v)` from `<bit>`.
+4. **`const_cast<T>(v)`** can remove `const` from a pointer or reference. In the example, `view` refers to the non-const `value`, so the write is legal. Writing to an object that was actually declared `const` is UB.
+
+```cpp
+struct Base { virtual ~Base() = default; };
+struct Derived : Base {};
+
+int main() {
+    constexpr int n = static_cast<int>(3.99);
+    static_assert(n == 3);
+    Derived object;
+    Base* base = &object;
+    Base plain;
+    int value = 1;
+    const int& view = value;
+    const_cast<int&>(view) = 2;
+    return dynamic_cast<Derived*>(base) == &object &&
+           dynamic_cast<Derived*>(&plain) == nullptr && value == 2 ? 0 : 1;
+}
+```
+
+**Cost / pitfall:** a checked downcast can cost runtime work; an unchecked downcast requires you to prove the object's type yourself. See [Chapter 09 §9.4–9.5](../09-core-cpp/README.md#95-casts--keywords-one-job-each) for more examples.
+
+**If they follow up…**
+
+- **Q:** why check the result of a pointer `dynamic_cast`? **A:** a mismatch returns `nullptr`, so only dereference the result after checking it.
+- **Q:** does `reinterpret_cast<float*>(&value)` make `value` a `float`? **A:** no. The original object is still an `int`; reading it as a `float` violates the type-access rules.
+- **Q:** what if `value` were declared `const int`? **A:** the `const_cast` could still compile, but writing through its result would be UB.
+
+### keywords with more than one meaning
+
+1. **`inline`** — an exception to the one-definition rule (ODR): a function or variable can have matching definitions in multiple translation units under the ODR's conditions. The compiler may inline calls with or without this specifier.
+2. **`static`** — four meanings: namespace scope (internal linkage), function scope (persistent local, with dynamic initialization on first execution of the declaration), static data member (shared by instances), static member function (no `this`).
+3. **`volatile`** — makes accesses through a volatile-qualified expression observable, useful for interfaces such as memory-mapped hardware. It gives no atomicity or synchronization between threads.
+4. **`mutable`** — a member that may be modified inside a `const` method: bookkeeping (counters, caches, mutexes) that does not change the object's observable state.
+5. **`explicit`** — the constructor takes one argument but refuses implicit conversion: `Counter(2)` works, `Counter c = 2;` is ill-formed.
+6. **`override` / `final`** — `override` makes the compiler verify you really override a base virtual; `final` seals a method (no further overriding) or a class (no further derivation) — and lets the compiler devirtualize.
+7. **`noexcept`** — declares that exceptions cannot escape the function. If one does, C++ calls `std::terminate()` (the termination handler, declared in `<exception>`). The `noexcept` operator, as in `noexcept(f())`, checks whether a call is potentially throwing without running it.
+
+```cpp
+struct Base { virtual int draw() const { return 0; } };
+struct Circle final : Base {
+    int draw() const override { return 1; }
+};
+struct Counter {
+    int value;
+    explicit Counter(int initial) : value(initial) {}
+    mutable int hits = 0;
+    int read() const { ++hits; return value; }
+};
+
+int main() {
+    const Counter counter(2);
+    const Circle circle;
+    const Base& base = circle;
+    return counter.read() == 2 && counter.hits == 1 && base.draw() == 1 ? 0 : 1;
+}
+```
+
+**Cost / pitfall:** protect shared mutable state with atomics or a mutex. `volatile` does not make a shared flag safe to read while another thread writes it.
+
+**If they follow up…**
+
+- **Q:** what are the four meanings of `static`? **A:** namespace-scope internal linkage; function-local static storage (initialized once, thread-safely since C++11); a static data member (one per class); a static member function (no `this`). None of them means "fast".
+- **Q:** can a `noexcept` function catch an exception internally? **A:** yes; termination occurs only if the exception escapes the function.
+- **Q:** when does `override` earn its keep? **A:** it turns silent bugs into compile errors — a typo'd signature would otherwise hide as a new non-overriding function instead of overriding.
+
+### classic traps: the quick-fire list
+
+The five traps interviewers fire, each with its mechanism — and the card that proves it in depth:
+
+1. **Reading an uninitialized local `int`** — `int x;` gives you no usable value. Reading it is undefined behavior through C++23; C++26 classifies this ordinary local-variable case as erroneous behavior. Write `int x{}` for zero.
+2. **Data races on non-atomics** — two threads touch the same memory, at least one writes, no synchronization → UB, not "slow". See *atomics & memory order*.
+3. **`const_cast` on a truly-const object** — writing through it is UB; legal only when the object was never const (casts card).
+4. **Strict-aliasing violations** — punning via `reinterpret_cast` + dereference is UB; use `std::bit_cast` or `memcpy`. See *the object model*.
+5. **Iterator invalidation** — `push_back` may reallocate; every iterator and reference into the old buffer dangles. See *algorithms over loops*.
+
+```cpp
+#include <vector>  // std::vector is a resizable contiguous array.
+
+int main() {
+    int x{};
+    std::vector<int> values{1, 2};
+    values.push_back(3);             // Append before taking an iterator.
+    auto first = values.begin();     // Get the iterator for the current buffer.
+    return x == 0 && *first == 1 ? 0 : 1;
+}
+```
+
+**Cost / pitfall:** invalidation itself is safe. The bug is using an iterator after it has been invalidated. A clean compile or a passing Debug run cannot prove these bugs are absent.
+
+**If they follow up…**
+
+- **Q:** what can help you find these bugs? **A:** AddressSanitizer can catch many out-of-bounds and use-after-free accesses; ThreadSanitizer detects data races. UndefinedBehaviorSanitizer checks selected UB cases, and Valgrind's Memcheck can flag uses of uninitialized values.
+- **Q:** does `push_back` always invalidate `first`? **A:** it invalidates iterators to existing elements if it reallocates. The old end iterator is invalidated even without reallocation.
+- **Q:** can compiler warnings catch every case? **A:** no. MSVC can diagnose a direct uninitialized read with C4700, but a stale iterator may compile without a warning.
+
 ### the rule of five
 
 1. The **five special members**: destructor, copy ctor, copy assign, move ctor, move assign. The compiler generates them for you — but only while you declare none.

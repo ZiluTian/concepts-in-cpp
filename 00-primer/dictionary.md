@@ -139,6 +139,24 @@ Yields the type of an expression without evaluating it: `decltype(x)` is T, `dec
 decltype(x.f) g;  // type of member f, exactly
 ```
 
+**explicit**
+
+A constructor (or conversion operator) marked `explicit` refuses implicit conversion: `Counter(2)` and `Counter{2}` work, but `Counter c = 2;` is ill-formed. One-argument constructors stop becoming silent conversions.
+
+Declaration: `explicit Counter(int);` inside `Counter`.
+
+**override**
+
+Declares "this member must override a virtual of the base": if no matching base virtual exists — typo'd name, wrong signature, missing `const` — it is a compile error instead of a silently new, non-overriding function.
+
+Declaration: `void draw() const override;` inside a derived class.
+
+**final**
+
+Seals a virtual function (no further overriding) or a whole class (no further derivation). Knowing a call target is final also lets the compiler devirtualize it.
+
+Declarations: `struct Seal final {};` for a class, or `virtual void f() final;` inside a class.
+
 ## std:: functions
 
 **std::bit_cast&lt;T&gt;(v)**
