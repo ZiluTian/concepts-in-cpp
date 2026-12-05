@@ -277,14 +277,21 @@ int main() {
         <li><code>auto copy = p</code> creates a new <code>int</code>. Changing <code>copy</code> cannot change <code>p</code>.</li>
         <li><code>auto&amp; edit = p</code> deduces <code>int&amp;</code>, an alias that can change <code>p</code>. <code>const auto&amp; inspect = p</code> deduces <code>const int&amp;</code>, a read-only way to access the same integer.</li>
         <li>In <code>takes_lvalue(T&amp;&amp;)</code>, <code>T</code> is deduced from the argument. This is a <b>forwarding reference</b>: an lvalue <code>int</code> deduces <code>T</code> as <code>int&amp;</code>; the two reference markers collapse to <code>int&amp;</code>. An integer literal deduces <code>T</code> as <code>int</code>, so the parameter is <code>int&amp;&amp;</code>.</li>
+        <li>The mirror-image <code>takes_rvalue(T&amp;&amp;)</code> is where a first attempt fails. <code>std::move(p)</code> is an rvalue, yet the forwarding reference still deduces <code>T</code> as the plain <code>int</code> — the rvalue-ness is recorded in the parameter type after collapsing (<code>int&amp;&amp;</code>), not in <code>T</code>. So <code>std::is_rvalue_reference_v&lt;T&gt;</code> asks "is <code>T</code> itself of the form <code>X&amp;&amp;</code>?"; for <code>T = int</code> the answer is <code>false</code>, and <code>static_assert(takes_rvalue(std::move(p)))</code> fails to compile. The fix reads the collapsed parameter: <code>std::is_rvalue_reference_v&lt;T&amp;&amp;&gt;</code> is <code>true</code> exactly when the argument was an rvalue. <code>takes_lvalue</code> works only by coincidence — an lvalue's lvalue-ness <i>is</i> recorded in <code>T</code> (<code>int&amp;</code>) — and no matching coincidence exists for rvalues.</li>
       </ol>
       <script type="text/plain" class="card-code">#include <type_traits>  // std::is_lvalue_reference_v<T> tests whether T is T1&.
+#include <utility>      // std::move names an existing object as an xvalue.
 
 int make() { return 42; }  // This example's function; not a standard-library name.
 
 template<class T>
 constexpr bool takes_lvalue(T&&) {
-    return std::is_lvalue_reference_v<T>;
+    return std::is_lvalue_reference_v<T>;    // an lvalue argument deduces T as int&.
+}
+
+template<class T>
+constexpr bool takes_rvalue(T&&) {
+    return std::is_rvalue_reference_v<T&&>;  // the collapsed parameter type, not T.
 }
 
 int main() {
@@ -293,8 +300,9 @@ int main() {
     auto& edit = p;          // step 2: int& alias that can change p.
     const auto& inspect = p; // step 2: const int& read-only view of the same int.
     edit = 50;
-    static_assert(takes_lvalue(p));   // step 3: an lvalue deduces T as int&.
-    static_assert(!takes_lvalue(42)); // step 3: a literal deduces T as int (int&&).
+    static_assert(takes_lvalue(p));            // step 3: an lvalue deduces T as int&.
+    static_assert(takes_rvalue(std::move(p))); // step 4: an rvalue deduces T as int; T&& is int&&.
+    static_assert(!takes_lvalue(42));          // step 3: a literal deduces T as int (int&&).
     return copy == 42 && inspect == 50 ? 0 : 1;
 }</script>
       <div class="check"><b>Check:</b> why does <code>inspect</code> show <code>50</code> even though it is <code>const</code>? → <em>The reference can't write the object; another alias can still change it.</em></div>

@@ -235,15 +235,22 @@ In `auto p = make();`, `make` is an ordinary function defined below. It returns 
 1. `auto copy = p` creates a new `int`. Changing `copy` cannot change `p`.
 2. `auto& edit = p` deduces `int&`, an alias that can change `p`. `const auto& inspect = p` deduces `const int&`, a read-only way to access the same integer.
 3. In `takes_lvalue(T&&)`, `T` is deduced from the argument. This is a **forwarding reference**: an lvalue `int` deduces `T` as `int&`; the two reference markers collapse to `int&`. An integer literal deduces `T` as `int`, so the parameter is `int&&`.
+4. The mirror-image `takes_rvalue(T&&)` is where a first attempt fails. `std::move(p)` is an rvalue, yet the forwarding reference still deduces `T` as the plain `int` — the rvalue-ness is recorded in the parameter type after collapsing (`int&&`), not in `T`. So `std::is_rvalue_reference_v<T>` asks "is `T` itself of the form `X&&`?"; for `T = int` the answer is `false`, and `static_assert(takes_rvalue(std::move(p)))` fails to compile. The fix reads the collapsed parameter: `std::is_rvalue_reference_v<T&&>` is `true` exactly when the argument was an rvalue. `takes_lvalue` works only by coincidence — an lvalue's lvalue-ness *is* recorded in `T` (`int&`) — and no matching coincidence exists for rvalues.
 
 ```cpp
 #include <type_traits>  // std::is_lvalue_reference_v<T> tests whether T is T1&.
+#include <utility>      // std::move names an existing object as an xvalue.
 
 int make() { return 42; }  // This example's function; not a standard-library name.
 
 template<class T>
 constexpr bool takes_lvalue(T&&) {
-    return std::is_lvalue_reference_v<T>;
+    return std::is_lvalue_reference_v<T>;    // an lvalue argument deduces T as int&.
+}
+
+template<class T>
+constexpr bool takes_rvalue(T&&) {
+    return std::is_rvalue_reference_v<T&&>;  // the collapsed parameter type, not T.
 }
 
 int main() {
@@ -252,8 +259,9 @@ int main() {
     auto& edit = p;          // step 2: int& alias that can change p.
     const auto& inspect = p; // step 2: const int& read-only view of the same int.
     edit = 50;
-    static_assert(takes_lvalue(p));   // step 3: an lvalue deduces T as int&.
-    static_assert(!takes_lvalue(42)); // step 3: a literal deduces T as int (int&&).
+    static_assert(takes_lvalue(p));            // step 3: an lvalue deduces T as int&.
+    static_assert(takes_rvalue(std::move(p))); // step 4: an rvalue deduces T as int; T&& is int&&.
+    static_assert(!takes_lvalue(42));          // step 3: a literal deduces T as int (int&&).
     return copy == 42 && inspect == 50 ? 0 : 1;
 }
 ```
