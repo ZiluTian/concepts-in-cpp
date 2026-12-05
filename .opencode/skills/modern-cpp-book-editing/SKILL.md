@@ -358,6 +358,15 @@ prevent it** here. Update the existing entry if it already covers the same cause
     generated file's size and first bytes (an HTML page starts with `<!DOCTYPE html>`);
     keep one logical change per commit so a bad artifact can be reverted without
     touching adjacent work.
+23. **A fixed-width column centered inside a full-width grid floats.** The deck
+    controls, cards, and navigation were capped at 760px with `margin-inline:auto`
+    inside the 1120px `.wrap`, so "Jump to card" sat away from the section headings
+    and the big-picture panels, and the inset grew as the viewport widened (worse in
+    full screen). `.rehearsal-intro` had the same pattern. Prevention: give deck
+    surfaces the full content width like every other surface (headings, card grids,
+    terminals, notes); reserve width caps for prose lines (`ch` units, left-aligned),
+    never for panels. Verify by measuring left edges of head/controls/deck/navbar per
+    page — they must sit on the content edge at any width.
 
 ## Snippets: executable or explicitly dependent
 
