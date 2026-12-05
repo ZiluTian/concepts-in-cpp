@@ -210,10 +210,10 @@ When you store a reading, are you naming the number already in memory, computing
 
 int main() {
     int reading = 42;
-    int& same = reading;
-    int next = reading + 1;
-    int&& offered = std::move(reading);
-    same = 50;
+    int& same = reading;                 // step 1: lvalue — a second name for the object.
+    int next = reading + 1;              // step 2: prvalue — computes a fresh value.
+    int&& offered = std::move(reading);  // step 3: xvalue — eligible to bind to a move.
+    same = 50;                           // writing through the alias changes the object.
     std::cout << "next = " << next << "\n";
     std::cout << "offered = " << offered << "\n";
     return next == 43 && offered == 50 ? 0 : 1;
@@ -247,13 +247,13 @@ constexpr bool takes_lvalue(T&&) {
 }
 
 int main() {
-    auto p = make();
-    auto copy = p;
-    auto& edit = p;
-    const auto& inspect = p;
+    auto p = make();         // auto deduces int by value.
+    auto copy = p;           // step 1: a new int; changing it can't change p.
+    auto& edit = p;          // step 2: int& alias that can change p.
+    const auto& inspect = p; // step 2: const int& read-only view of the same int.
     edit = 50;
-    static_assert(takes_lvalue(p));
-    static_assert(!takes_lvalue(42));
+    static_assert(takes_lvalue(p));   // step 3: an lvalue deduces T as int&.
+    static_assert(!takes_lvalue(42)); // step 3: a literal deduces T as int (int&&).
     return copy == 42 && inspect == 50 ? 0 : 1;
 }
 ```
@@ -276,22 +276,22 @@ Turning `3.99` into `3` and checking whether a base pointer actually points to a
 4. **`const_cast<T>(v)`** can remove `const` from a pointer or reference. In the example, `view` refers to the non-const `value`, so the write is legal. Writing to an object that was actually declared `const` is UB.
 
 ```cpp
-struct Base { virtual ~Base() = default; };
+struct Base { virtual ~Base() = default; };  // polymorphic: it has a virtual function.
 struct Derived : Base {};
 
-bool is_derived(Base& base) {  // dynamic type unknown here
-    return dynamic_cast<Derived*>(&base) != nullptr;
+bool is_derived(Base& base) {  // step 2: the dynamic type is unknown here.
+    return dynamic_cast<Derived*>(&base) != nullptr;  // step 2: checked at runtime (RTTI).
 }
 
 int main() {
-    constexpr int n = static_cast<int>(3.99);
+    constexpr int n = static_cast<int>(3.99);  // step 1: name the target type; drops the fraction.
     static_assert(n == 3);
     Derived object;
     Base* base = &object;
     Base plain;
     int value = 1;
     const int& view = value;
-    const_cast<int&>(view) = 2;
+    const_cast<int&>(view) = 2;  // step 4: remove const; legal because value isn't const.
     return dynamic_cast<Derived*>(base) == &object &&
            !is_derived(plain) && value == 2 ? 0 : 1;
 }
@@ -321,14 +321,14 @@ int main() {
 
 ```cpp
 struct Base { virtual int draw() const { return 0; } };
-struct Circle final : Base {
-    int draw() const override { return 1; }
+struct Circle final : Base {                 // step 6: final seals further derivation.
+    int draw() const override { return 1; }  // step 6: override verifies the base virtual.
 };
 struct Counter {
     int value;
-    explicit Counter(int initial) : value(initial) {}
-    mutable int hits = 0;
-    int read() const { ++hits; return value; }
+    explicit Counter(int initial) : value(initial) {}  // step 5: refuses implicit conversion.
+    mutable int hits = 0;                       // step 4: writable inside a const method.
+    int read() const { ++hits; return value; }  // step 4: bookkeeping under const.
 };
 
 int main() {
@@ -363,10 +363,10 @@ The five traps interviewers fire, each with its mechanism — and the card that 
 #include <vector>  // std::vector is a resizable contiguous array.
 
 int main() {
-    int x{};
+    int x{};                   // trap 1: value-initialize instead of reading garbage.
     std::vector<int> values{1, 2};
-    values.push_back(3);             // Append before taking an iterator.
-    auto first = values.begin();     // Get the iterator for the current buffer.
+    values.push_back(3);       // trap 5: append before taking an iterator.
+    auto first = values.begin();  // trap 5: iterator into the current buffer.
     return x == 0 && *first == 1 ? 0 : 1;
 }
 ```
@@ -399,12 +399,12 @@ If a class owns a dynamic allocation, an ordinary member-by-member copy of a raw
 #include <type_traits>  // std::is_copy_constructible_v
 #include <utility>      // std::move
 
-struct Owner { std::unique_ptr<int> value; };
-static_assert(!std::is_copy_constructible_v<Owner>);
+struct Owner { std::unique_ptr<int> value; };  // step 3: rule of zero — ownership lives in a member.
+static_assert(!std::is_copy_constructible_v<Owner>);  // step 3: unique_ptr cannot copy.
 
 int main() {
     Owner source{std::make_unique<int>(42)};
-    Owner target = std::move(source);
+    Owner target = std::move(source);  // step 2: move transfers ownership via the member's move.
     return !source.value && target.value && *target.value == 42 ? 0 : 1;
 }
 ```
@@ -435,8 +435,8 @@ constexpr int select(int&) { return 1; }
 constexpr int select(int&&) { return 2; }
 
 template<class T>
-constexpr int wrap(T&& arg) {
-    return select(std::forward<T>(arg));
+constexpr int wrap(T&& arg) {              // step 4: T&& with deduced T is a forwarding ref.
+    return select(std::forward<T>(arg));   // step 4: restores the caller's value category.
 }
 
 int main() {
@@ -462,7 +462,7 @@ Suppose a helper can read any object with a `get<int>()` method and then add an 
 3. **At instantiation:** `read(Reading{})` supplies `T = Reading`. The compiler can now find and check `Reading::get<int>()`.
 
 ```cpp
-constexpr int offset() { return 2; }
+constexpr int offset() { return 2; }  // step 1: found at definition; not dependent on T.
 
 struct Reading {
     template<class Number>
@@ -471,11 +471,11 @@ struct Reading {
 
 template<class T>
 constexpr int read(const T& source) {
-    return offset() + source.template get<int>();
+    return offset() + source.template get<int>();  // step 2: .template tells the parser <int> is args.
 }
 
 int main() {
-    static_assert(read(Reading{}) == 42);
+    static_assert(read(Reading{}) == 42);  // step 3: instantiation checks Reading::get<int>.
 }
 ```
 
@@ -495,13 +495,13 @@ Say the initial threshold is known at build time, but the program can tune it la
 3. `constinit` requires **static initialization** for a variable with static or thread storage duration, so it doesn't have to wait for dynamic initialization. It doesn't make the variable `const`.
 
 ```cpp
-constexpr int twice(int n) { return 2 * n; }
-consteval int reading_limit(int n) { return twice(n); }
-constinit int threshold = reading_limit(21);
+constexpr int twice(int n) { return 2 * n; }  // step 1: usable at compile time and at runtime.
+consteval int reading_limit(int n) { return twice(n); }  // step 2: immediate function.
+constinit int threshold = reading_limit(21);  // step 3: static initialization, not const.
 
 int main(int argc, char**) {
     static_assert(twice(21) == 42);
-    ++threshold;
+    ++threshold;  // step 3: allowed; constinit only constrains initialization.
     return threshold == 43 && twice(argc) >= 2 ? 0 : 1;
 }
 ```
@@ -534,9 +534,9 @@ A pointer can still contain an address even when there is nothing safe to read t
 
 int main() {
     double d = 1.0;
-    // float f = *reinterpret_cast<float*>(&d); // UB if evaluated: d is a double.
-    double* pointer = &d;
-    constexpr auto byte = std::bit_cast<std::byte>(static_cast<unsigned char>(42));
+    // step 2: float f = *reinterpret_cast<float*>(&d); // UB: changes pointer type, not object.
+    double* pointer = &d;  // step 1: storage + lifetime; read it as its own type.
+    constexpr auto byte = std::bit_cast<std::byte>(static_cast<unsigned char>(42));  // step 3.
     static_assert(byte == std::byte{42});
     return *pointer == 1.0 ? 0 : 1;
 }
@@ -563,7 +563,7 @@ If a drawing tool holds a reference to a generic shape, `sides()` should still g
 
 ```cpp
 struct Base {
-    virtual ~Base() = default;
+    virtual ~Base() = default;  // step 3: virtual destructor for delete through a base.
     virtual int sides() const { return 0; }
 };
 struct Triangle : Base {
@@ -572,8 +572,8 @@ struct Triangle : Base {
 
 int main() {
     Triangle triangle;
-    const Base& shape = triangle;
-    return shape.sides() == 3 ? 0 : 1;
+    const Base& shape = triangle;  // step 1: declared Base, dynamic type Triangle.
+    return shape.sides() == 3 ? 0 : 1;  // step 2: dispatch via the vtable picks Triangle::sides.
 }
 ```
 
@@ -599,11 +599,11 @@ You want several types to share a `show()` operation, but each type supplies its
 template<class Derived>
 struct Display {
     constexpr int show() const {
-        return static_cast<const Derived&>(*this).reading();
+        return static_cast<const Derived&>(*this).reading();  // step 2/3: name derived, call directly.
     }
 };
 
-struct Sensor : Display<Sensor> {
+struct Sensor : Display<Sensor> {  // step 1: CRTP — the base takes the derived type.
     constexpr int reading() const { return 42; }
 };
 
@@ -635,10 +635,10 @@ int fallback() { return 40; }
 
 int main() {
     const int measured = 42;
-    std::function<int()> read = [measured] { return measured; };
+    std::function<int()> read = [measured] { return measured; };  // step 1: signature int().
     std::any saved = read();
-    read = fallback;
-    const int* first = std::any_cast<int>(&saved);
+    read = fallback;  // step 1/2: same signature, different target.
+    const int* first = std::any_cast<int>(&saved);  // step 3: recover the stored type.
     return first && *first == 42 && read() == 40 ? 0 : 1;
 }
 ```
@@ -671,9 +671,9 @@ Do you ask for the third reading, for yesterday's reading by ID, or for all read
 #include <vector>
 
 int main() {
-    const std::vector<int> readings{42, 39};
-    const std::map<int, int> sorted{{7, 42}, {3, 39}};
-    const std::unordered_map<int, int> by_id{{7, 42}, {3, 39}};
+    const std::vector<int> readings{42, 39};  // step 1: contiguous, O(1) indexing.
+    const std::map<int, int> sorted{{7, 42}, {3, 39}};  // step 2: key order, O(log n).
+    const std::unordered_map<int, int> by_id{{7, 42}, {3, 39}};  // step 3: hash, O(1), no order.
     return readings[0] == 42 && sorted.begin()->first == 3
         && by_id.at(7) == 42 ? 0 : 1;
 }
@@ -701,10 +701,10 @@ Before passing a pointer around, decide who is responsible for deleting its obje
 #include <utility>  // std::move lets the shared_ptr constructor take ownership.
 
 int main() {
-    auto only = std::make_unique<int>(42);
-    std::shared_ptr<int> owner = std::move(only);
-    std::weak_ptr<int> watch = owner;
-    const bool could_read = watch.lock() == owner;
+    auto only = std::make_unique<int>(42);         // step 1: a single owner.
+    std::shared_ptr<int> owner = std::move(only);  // step 2: shared ownership via a control block.
+    std::weak_ptr<int> watch = owner;              // step 3: observer, no ownership.
+    const bool could_read = watch.lock() == owner; // step 3: lock acquires a shared owner.
     owner.reset();
     return !only && could_read && !watch.lock() ? 0 : 1;
 }
@@ -748,8 +748,8 @@ struct Reading { int value; char sensor; };
 int main() {
     std::array<Reading, 3> data{{{42, 'B'}, {39, 'C'}, {42, 'A'}}};
     std::stable_sort(data.begin(), data.end(), [](Reading left, Reading right) {
-        return left.value < right.value;
-    });
+        return left.value < right.value;  // step 2: true when left precedes right.
+    });  // step 3: stable keeps equal values in arrival order.
     return data[0].sensor == 'C' && data[1].sensor == 'B'
         && data[2].sensor == 'A' ? 0 : 1;
 }
@@ -775,10 +775,10 @@ If a function only needs to examine a few readings, copying the collection is un
 #include <string_view>
 
 int main() {
-    const std::string_view field = "reading";
+    const std::string_view field = "reading";  // step 1: describes characters, no copy.
     int readings[] = {39, 42};
-    const std::span<const int> window{readings};
-    readings[0] = 41;
+    const std::span<const int> window{readings};  // step 2: read-only window over storage.
+    readings[0] = 41;  // step 3: the owner can still change the data.
     return field.size() == 7 && window[0] == 41 ? 0 : 1;
 }
 ```
@@ -807,9 +807,9 @@ A generic `sum` should accept values you can add. Without a constraint, the comp
 
 ```cpp
 template<class T>
-concept Addable = requires(T a, T b) { a + b; };
+concept Addable = requires(T a, T b) { a + b; };  // step 1/2: names the compile-time test.
 
-template<Addable T>
+template<Addable T>  // step 3: only Addable types are candidates.
 constexpr auto sum(T a, T b) { return a + b; }
 
 struct ReadingId { int value; };
@@ -840,10 +840,10 @@ To report readings above 40, you could build a second collection of matches. A r
 #include <ranges>  // std::views::filter
 
 int main() {
-    const int readings[]{39, 42, 40, 45};
-    auto hot = readings | std::views::filter([](int n) { return n > 40; });
+    const int readings[]{39, 42, 40, 45};  // step 1: the source range.
+    auto hot = readings | std::views::filter([](int n) { return n > 40; });  // step 2: lazy filter.
     int total = 0;
-    for (int value : hot) total += value;
+    for (int value : hot) total += value;  // step 2: finds matches while traversing.
     return total == 87 ? 0 : 1;
 }
 ```
@@ -868,16 +868,16 @@ A caller wants one reading now and might ask for more later. A coroutine can pau
 
 std::generator<int> readings() {
     int sample = 40;
-    co_yield sample;
-    ++sample;
-    co_yield sample;
+    co_yield sample;  // step 1/2: supplies 40 and pauses.
+    ++sample;         // step 2: runs only when resumed.
+    co_yield sample;  // step 2: delivers 41 after resuming.
 }
 
 int main() {
-    auto source = readings();
+    auto source = readings();  // step 1: creates the generator; iteration starts the body.
     auto it = source.begin();
     if (*it != 40) return 1;
-    ++it;
+    ++it;               // step 2: resumes just after the first yield.
     return *it == 41 ? 0 : 1;
 }
 ```
@@ -899,15 +899,15 @@ A configuration written into the program can be checked before the program ever 
 3. For a value typed by a user at runtime, use a runtime check instead. Chapter 04 applies the same idea to parsing a configuration string known during the build.
 
 ```cpp
-consteval int checked_threshold(int value) {
-    if (value <= 0) throw "threshold must be positive";
+consteval int checked_threshold(int value) {  // step 1: immediate function.
+    if (value <= 0) throw "threshold must be positive";  // step 2: -1 fails constant evaluation.
     return value;
 }
 
 int main() {
-    constexpr int threshold = checked_threshold(40);
+    constexpr int threshold = checked_threshold(40);  // step 2: returns a usable constant.
     static_assert(threshold == 40);
-    // checked_threshold(-1);  // Uncomment to see the compile-time rejection.
+    // checked_threshold(-1);  // step 2/3: uncomment to see the compile-time rejection.
 }
 ```
 
@@ -931,16 +931,16 @@ If a sensor reading can be negative, `-1` can't safely mean both “a real readi
 
 enum class ReadingError { out_of_range };
 
-std::expected<int, ReadingError> validate(int value) {
+std::expected<int, ReadingError> validate(int value) {  // step 1: success int or error.
     if (value < -60 || value > 70)
-        return std::unexpected(ReadingError::out_of_range);
-    return value;
+        return std::unexpected(ReadingError::out_of_range);  // step 2: error state.
+    return value;  // step 2: success state.
 }
 
 int main() {
     const auto cold = validate(-1);
     const auto invalid = validate(100);
-    return cold.has_value() && *cold == -1 && !invalid.has_value()
+    return cold.has_value() && *cold == -1 && !invalid.has_value()  // step 3: test before use.
         && invalid.error() == ReadingError::out_of_range ? 0 : 1;
 }
 ```
@@ -962,17 +962,17 @@ Adding a distance to a duration makes no sense, but if both are plain `double`, 
 3. With no overload for mixed units and no implicit conversion between them, `distance + duration` has no matching operation.
 
 ```cpp
-struct Meters { double value; };
+struct Meters { double value; };  // step 1: distinct types storing a double.
 struct Seconds { double value; };
 
-constexpr Meters operator+(Meters left, Meters right) {
+constexpr Meters operator+(Meters left, Meters right) {  // step 2: defines that one combination.
     return Meters{left.value + right.value};
 }
 
 int main() {
     constexpr Meters distance = Meters{40} + Meters{2};
     static_assert(distance.value == 42);
-    // auto mixed = distance + Seconds{2};  // No matching operator.
+    // auto mixed = distance + Seconds{2};  // step 3: no matching operator.
 }
 ```
 
@@ -997,13 +997,13 @@ One thread fills in a reading and another consumes it. The consumer has to learn
 #include <thread>  // std::jthread, std::this_thread::yield
 
 int main() {
-    int reading = 0;
-    std::atomic<bool> ready{false};
+    int reading = 0;                 // step 1: a non-atomic value that needs ordering.
+    std::atomic<bool> ready{false};  // step 1: the atomic flag alone doesn't protect reading.
     std::jthread producer([&] {
         reading = 42;
-        ready.store(true, std::memory_order_release);
+        ready.store(true, std::memory_order_release);  // step 2: release store publishes.
     });
-    while (!ready.load(std::memory_order_acquire))
+    while (!ready.load(std::memory_order_acquire))  // step 2/3: acquire load synchronizes.
         std::this_thread::yield();
     return reading == 42 ? 0 : 1;
 }
@@ -1029,8 +1029,8 @@ A function locks a mutex and then discovers invalid data. It must unlock the mut
 #include <mutex>  // std::mutex, std::lock_guard
 
 bool store(std::mutex& mutex, int& reading, int value) {
-    std::lock_guard guard(mutex);
-    if (value > 70) return false;
+    std::lock_guard guard(mutex);  // step 1: locks on creation (RAII).
+    if (value > 70) return false;  // step 2: early return still destroys the guard -> unlocks.
     reading = value;
     return true;
 }
