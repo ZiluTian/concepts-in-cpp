@@ -54,8 +54,8 @@
   [id]{scroll-margin-top:72px}
   code,pre{font-family:var(--mono)}
   .wrap{max-width:var(--maxw);margin:0 auto;padding:0 22px}
-  .hero-grid,.cards,.primer,.dict,.path,.split{overflow-wrap:anywhere}
-  .hero-grid>*,.cards>*,.primer>*,.dict>*,.path>*,.split>*{min-width:0}
+  .hero-grid,.cards,.primer,.dict{overflow-wrap:anywhere}
+  .hero-grid>*,.cards>*,.primer>*,.dict>*{min-width:0}
   .skip-link{position:fixed;top:8px;left:8px;z-index:60;padding:8px 12px;background:var(--panel);transform:translateY(-150%)}
   .skip-link:focus{transform:none}
 
@@ -251,19 +251,6 @@
   .pgroup .gtitle::before{content:'// '}
   .pgroup .gdesc{color:var(--dim);font-size:12.5px;margin:-8px 0 14px}
 
-  /* study path */
-  .path{display:grid;grid-template-columns:repeat(9,1fr);gap:10px;margin-top:6px}
-  .node{background:var(--panel);border:1px solid var(--border);border-radius:10px;
-    padding:14px 10px;text-align:center;position:relative}
-  .node .n{font-size:12px;color:var(--dim)}
-  .node .t{font-size:12px;color:var(--fg);margin-top:5px;font-weight:600}
-  .node.cap{border-color:var(--amber)} .node.cap .n{color:var(--amber)}
-  .node.base{border-color:var(--green)} .node.base .n{color:var(--green)}
-  .node.core{border-color:var(--cyan)} .node.core .n{color:var(--cyan)}
-  @media(max-width:980px){.path{grid-template-columns:repeat(4,1fr)}}
-  @media(max-width:560px){.path{grid-template-columns:repeat(2,1fr)}}
-  .path-note{color:var(--muted);font-size:13px;margin-top:18px}
-
   /* dictionary */
   .dict{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:6px}
   @media(max-width:980px){.dict{grid-template-columns:repeat(2,1fr)}}
@@ -301,17 +288,6 @@
   .pcard ol.fus li{font-size:12.5px;color:var(--muted);margin-bottom:9px;line-height:1.55}
   .pcard ol.fus li b{color:var(--fg);font-weight:700}
   .pcard ol.fus li i{color:var(--cyan2)}
-  .path-note b{color:var(--fg)}
-
-  /* code + demo blocks */
-  .split{display:grid;grid-template-columns:1fr 1fr;gap:18px}
-  @media(max-width:860px){.split{grid-template-columns:1fr}}
-  .code-card{background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden}
-  .code-card .hd{padding:10px 15px;border-bottom:1px solid var(--border);color:var(--dim);font-size:12.5px;
-    display:flex;justify-content:space-between;align-items:center;background:var(--panel2)}
-  .code-card .hd .file{color:var(--cyan2)}
-  .code-card pre{margin:0;padding:16px;overflow-x:auto;font-size:13px;line-height:1.6}
-  .code-card pre code{background:transparent;padding:0}
   .hljs{background:transparent!important;padding:0!important}
 
   /* notes */
@@ -348,8 +324,6 @@
       <a href="#primer">primer</a>
       <a href="#dict">dictionary</a>
       <a href="#depth">in-depth</a>
-      <a href="#path">study-path</a>
-      <a href="#quickstart">quickstart</a>
       <a href="#notes">field-notes</a>
       <a class="gh" href="https://github.com/ZiluTian/concepts-in-cpp" target="_blank" rel="noopener">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
@@ -1793,52 +1767,6 @@ int main() {
   <div id="depth-list"></div>
 </section>
 
-<section class="wrap" id="path">
-  <div class="sec-head">
-    <div class="lbl">how to read it</div>
-    <h2>A study path, not a pile of files.</h2>
-  </div>
-  <div class="path" id="pathline"></div>
-  <p class="path-note">
-    Read in numeric order. <b>07 tinydb</b> is the <b>capstone</b> — it wears every earlier
-    concept at once. <b>08 RAII</b> is <b>foundational</b> (read it anytime). <b>09 core-cpp</b>
-    is the catch-all of language, object-model and STL details — dip into it whenever one of
-    its sections is your gap. Short on time? <b>05 expected</b> and <b>06 concurrency</b> are
-    the highest-yield interview chapters.
-  </p>
-</section>
-
-<section class="wrap" id="quickstart">
-  <div class="sec-head">
-    <div class="lbl">get it running</div>
-    <h2>Clone, build, test.</h2>
-    <p>Every chapter also builds standalone. These commands use Visual Studio 2022
-       with the C++ workload and CMake 3.21 or newer.</p>
-  </div>
-  <div class="split">
-    <div class="code-card">
-      <div class="hd"><span class="file">build the whole book</span><span>powershell</span></div>
-      <pre><code class="language-powershell">git clone https://github.com/ZiluTian/concepts-in-cpp.git
-cd concepts-in-cpp
-
-cmake -B build -G "Visual Studio 17 2022" -A x64
-cmake --build build --config Release
-ctest   --test-dir build -C Release --output-on-failure
-
-.\build\08-resource-management\Release\demo08.exe</code></pre>
-    </div>
-    <div class="code-card">
-      <div class="hd"><span class="file">a single chapter</span><span>powershell</span></div>
-      <pre><code class="language-powershell">cd 03-coroutines-scheduler
-
-cmake -B build -G "Visual Studio 17 2022" -A x64
-cmake --build build --config Release
-ctest   --test-dir build -C Release --output-on-failure
-.\build\Release\demo03.exe</code></pre>
-    </div>
-  </div>
-</section>
-
 <section class="wrap" id="demo">
   <div class="sec-head">
     <div class="lbl">it actually runs</div>
@@ -2099,14 +2027,6 @@ document.addEventListener('click', event=>{
   if(link && link.hash === location.hash) openLinkedChapter();
 });
 
-// ---- render study path --------------------------------------------------
-const pathEl = document.getElementById('pathline');
-pathEl.innerHTML = `<a class="node base" href="#primer"><div class="n">00</div><div class="t">primer</div></a>` +
-CHAPTERS.map(c=>{
-  const n = c.n;
-  const cls = n==="07" ? "cap" : (n==="08" ? "base" : (n==="09" ? "core" : ""));
-  return `<a class="node ${cls}" href="#chapter-${n}"><div class="n">${n}</div><div class="t">${c.title}</div></a>`;
-}).join('');
 openLinkedChapter();
 
 // ---- boot terminal typing ----------------------------------------------

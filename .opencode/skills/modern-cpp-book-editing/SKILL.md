@@ -241,6 +241,10 @@ prevent it** here. Update the existing entry if it already covers the same cause
 9. **A previous dry run became an unnecessary publication gate.** A request for a
    preview applied to that task. The normal workflow is to commit and push unless
    the user requests a dry run for the current change.
+10. **The landing page repeated the chapter order and build commands.** Study Path
+    and Quick Start duplicated the chapter index and the README's build instructions.
+    Give each section a distinct reader task; keep the chapter list on the site and
+    build commands in the root README and each chapter's run instructions.
 
 ## Snippets: executable or explicitly dependent
 
