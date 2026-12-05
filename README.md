@@ -2,7 +2,7 @@
 
 **A study book of modern C++ — nine self-contained chapters, each one an
 interview-prep deep dive into a C++20/23/26 feature cluster, built, tested, and
-run on real hardware (MSVC 14.44, `/std:c++latest` = C++26, `/W4` clean).**
+run on MSVC 14.44 with `/std:c++latest` and `/W4`.**
 
 Every chapter is a small, dependency-free project that teaches one idea
 *deeply*, then proves it two ways:
@@ -41,7 +41,7 @@ reference sheet:
 5. **Close with the ❓ Interview section** and skim `tests/testNN.cpp` for the
    rigorous version of the same claims.
 
-Each chapter is standalone — you can clone just one directory and build it.
+Each chapter is standalone — you can build it from its directory without building the rest.
 The same lessons are rendered on the [book site](https://ZiluTian.github.io/concepts-in-cpp/).
 
 ---
@@ -78,7 +78,8 @@ wrong.
 
 ## Build & run the whole book
 
-From the repository root (Windows, Visual Studio 2022 generator):
+From the repository root on Windows, with the Visual Studio 2022 C++ workload and
+CMake 3.21 or newer (the first version with the Visual Studio 2022 generator):
 
 ```powershell
 cmake -B build -G "Visual Studio 17 2022" -A x64
@@ -89,7 +90,7 @@ ctest --test-dir build -C Release --output-on-failure
 Then run any chapter's demo, e.g.:
 
 ```powershell
-.\build\Release\demo07.exe
+.\build\07-capstone-tinydb\Release\demo07.exe
 ```
 
 ## Build a single chapter
@@ -123,11 +124,9 @@ ctest --test-dir build -C Release --output-on-failure
 
 ## Toolchain notes
 
-- Built and verified with **MSVC 14.44** (Visual Studio 2022), where
-  `/std:c++latest` currently means **C++26**. Each chapter's README documents
-  the specific MSVC gaps/quirks it worked around (e.g. no `std::ranges::reduce`,
-  `mdspan[i][j]` not yet available, `expected` default-constructs to the value
-  state, `from_chars` rejects `+`).
+- Built and verified with **MSVC 14.44** (Visual Studio 2022). The
+  `/std:c++latest` flag enables the latest features that this compiler implements,
+  including preview features; it does not imply complete C++26 support.
 - The code is standard C++20/23/26; the MSVC-specific notes are *additions*,
   not requirements. On other toolchains some of those workarounds become
   unnecessary.

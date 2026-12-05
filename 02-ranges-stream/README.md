@@ -420,7 +420,7 @@ class sliding_window_view : public std::ranges::view_base {
 
 public:
     sliding_window_view(std::span<const T> b, std::size_t n)
-        : base_{b}, N_{n}, count_(b.size() >= n ? b.size() - n + 1 : 0) {}
+        : base_{b}, N_{n}, count_(n != 0 && b.size() >= n ? b.size() - n + 1 : 0) {}
 
     const_iterator begin() const { return const_iterator{base_.data(), 0, N_}; }
     const_iterator end()   const { return const_iterator{base_.data(), count_, N_}; }
@@ -446,10 +446,8 @@ int main() {
 }
 ```
 
-**Check:** why must the `static_assert`s live *outside* the class body? → *Inside, the
-class type is incomplete; evaluating `range<T>` inspects `begin(t)` and would read an
-uninitialized symbol. The header's top comment calls this out explicitly — protocol
-proofs go at namespace scope, after the class.*
+**Check:** why are the `static_assert`s outside the class body? → *The compiler
+checks the completed class, with its full interface available to the range concepts.*
 
 ## 2.10 The pipe needs a closure: `range_adaptor_closure`
 
@@ -458,7 +456,15 @@ adaptor closure** — a class deriving from `std::ranges::range_adaptor_closure<
 That's the two-stage idiom every standard view uses: `windows(3)` captures the parameter
 into a factory (returned by the `windows` CPO object), and the factory's `operator()`
 applies it to a range and returns the view. Forgetting the CRTP base is the #1 custom-
-view bug: the pipe's `|` silently SFINAEs out.
+view bug: overload resolution finds no suitable `|` for the factory.
+
+The real factory accepts a contiguous, sized source, such as a built-in array, and
+requires `std::ranges::borrowed_range<Base>`. Here that means the argument is an
+lvalue or a range, such as a `std::span`, whose iterators can outlive the range
+object itself. A temporary vector is rejected: it would destroy its elements at
+the end of the expression and leave the returned view dangling. Even for an
+accepted span, the backing storage must outlive the windows. A width of zero or
+a width greater than the source length produces no windows.
 
 ```cpp
 // Compile & run (from the chapter root, MSVC — no chapter header needed here):

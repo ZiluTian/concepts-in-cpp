@@ -1,12 +1,43 @@
 # 00 — The C++ Primer
 
-> **The ideas, in plain English.** The foundation every chapter in this book leans on:
-> core language, object model, standard library, and the C++20–26 features each chapter
-> builds on. This is the *"explain it like I'm interviewing"* edition — read it before
-> [chapter 01](../01-concepts-geometry/README.md), or dip back whenever a name or
-> mechanism feels fuzzy.
+> Modern C++ gives you ways to say what your data means, who keeps it alive, and
+> how to work with it. This primer connects those decisions before teaching the syntax.
 
-Every section gives you four things:
+## The big picture: from text to a result
+
+Imagine a program that reads temperature readings and shows the numbers above 40.
+It receives `"42"` and `"oops"` as text. It accepts `42`, reports that `"oops"`
+isn't a number, and keeps `42` for later. When it shows the readings above 40,
+it can scan the stored numbers without making a second collection.
+
+Each part of the primer answers a question about that same program:
+
+1. **[What does a piece of code mean?](#part-1--core-c-language)** The core language
+   distinguishes the text `"42"` from the integer `42`. It also lets you tell
+   whether an operation works with an existing number or produces a new one.
+2. **[Where does the data live, and for how long?](#part-2--core-c-object-model)**
+   Once the program stores `42`, other code can refer to that stored number.
+   Those references can only be used while the number is still there. This is
+   the object model: what exists in memory and how long it can be used.
+3. **[What tools are already available?](#part-3--core-c-standard-library)**
+   A standard-library container can own all the readings. A *view* lets another
+   part of the program read the same data without copying or owning it.
+4. **[How do the pieces fit together?](#part-4--modern-library-features-c2026)**
+   Modern C++ can represent “number or reason for failure” as one result, and can
+   express “show only readings above 40” as a filter that runs as you read it.
+
+**Check:** If the program discards the collection, can a view still read `42`?
+→ *No. The collection owns the reading; the view only gives access to it.*
+
+## How to read the primer
+
+On your first pass, read the walkthrough and example in each card. Come back
+for the interview follow-ups when you can explain the idea in your own words.
+You can also take the big picture straight into
+[Chapter 01](../01-concepts-geometry/README.md) and return to the relevant part
+whenever a term slows you down.
+
+Each card gives you four things:
 
 1. a **plain-English walkthrough** (numbered steps),
 2. a tiny **example** you can compile,
@@ -186,37 +217,54 @@ int main() {
 
 ### the rule of five
 
-1. The **five special members**: destructor, copy ctor, copy assign, move ctor, move assign. The compiler generates them for you — but only while you declare none.
-2. Declaring **any one** suppresses the rest (a declared dtor or copy pair kills the move pair). That's why a half-written class silently becomes copy-only.
-3. Pick a deliberate pattern: manage a resource → write (or `= delete`) all five; own only RAII members (`unique_ptr`/`string`) → write none (rule of zero).
+1. The **rule of five** concerns the destructor, copy constructor and assignment, and move constructor and assignment. When you define one for a resource-owning class, consider what each of the other four should do.
+2. A user-declared destructor suppresses the implicit move constructor and move assignment. It does not by itself delete the copy operations.
+3. Prefer the **rule of zero**: put ownership in a member that already manages it. This example uses `std::unique_ptr<int>` from `<memory>`, an exclusive owner that can move but cannot copy.
 
 ```cpp
-struct Buf {
-  Buf(const&)=default;         // allow copies
-  Buf(Buf&&)=default;
-  ~Buf()=default;              // ...or delete all five
-};
+#include <memory>       // std::unique_ptr, std::make_unique
+#include <type_traits>  // std::is_copy_constructible_v
+#include <utility>      // std::move
+
+struct Owner { std::unique_ptr<int> value; };
+static_assert(!std::is_copy_constructible_v<Owner>);
+
+int main() {
+    Owner source{std::make_unique<int>(42)};
+    Owner target = std::move(source);
+    return !source.value && target.value && *target.value == 42 ? 0 : 1;
+}
 ```
 
-**Cost / pitfall:** declare only a destructor and you lose the move ops — your "fast" type silently becomes copy-only, or worse, double-frees.
+**Cost / pitfall:** an implicit copy of a raw owning pointer copies only the address. If both objects then delete that address, the second deletion is undefined behavior.
 
 **If they follow up…**
 
-- **Q:** what exactly does declaring a destructor suppress? **A:** the implicit *move* ctor/assign are not generated (the copy pair still is, but deprecated); declaring any copy/move operation suppresses the rest per the table.
-- **Q:** rule of zero vs three vs five? **A:** zero: own only RAII members, write nothing; three/five: manage raw resources, write the matching set. A custom destructor plus implicit moves is the classic half-written class.
-- **Q:** can a type be copyable but not movable? **A:** yes — a reference or const member deletes the move ops (a reference cannot be reseated) while the copy pair remains available.
+- **Q:** what exactly does declaring a destructor suppress? **A:** the implicit move operations. Copy operations can still be generated when the members permit it, though relying on implicit copy definitions alongside a user-declared destructor is deprecated.
+- **Q:** rule of zero vs three vs five? **A:** zero delegates ownership to members; three considers destruction and copying together; five also considers moving.
+- **Q:** does a reference member prevent move construction? **A:** no. A new reference member can bind to the same object. Defaulted copy and move assignment are deleted because the existing reference cannot be reseated.
 
 ### move semantics & perfect forwarding
 
 1. `std::move(x)` is defined as `static_cast<T&&>(x)`. It moves nothing — it re-casts the lvalue `x` to an xvalue so overload resolution may pick a move ctor/assign.
-2. The chosen move ctor then **steals**: it takes the source's resources (e.g. the pointer) and leaves the source in a **valid but unspecified** state — you may only destroy or reassign it afterwards.
-3. **Why `noexcept` matters:** `vector`'s reallocation uses `std::move_if_noexcept` — it moves only if the move ctor is `noexcept`, otherwise copies, to preserve the strong exception guarantee.
+2. A move constructor may transfer resources. Standard-library objects are generally left valid but unspecified unless documented otherwise: operations without preconditions are still safe.
+3. **Why `noexcept` matters:** during vector reallocation, a non-throwing move is safe to use. When move can throw and copying is available, copying can preserve the original elements if construction fails.
 4. In a template, `T&&` with deduced `T` is a **forwarding reference**; `std::forward<T>(a)` reproduces `a`'s original value category — that is perfect forwarding.
 
 ```cpp
+#include <utility>  // std::forward preserves lvalue/rvalue binding.
+
+constexpr int select(int&) { return 1; }
+constexpr int select(int&&) { return 2; }
+
 template<class T>
-void wrap(T&& arg) {
-  store(std::forward<T>(arg));  // keeps lvalue/rvalue
+constexpr int wrap(T&& arg) {
+    return select(std::forward<T>(arg));
+}
+
+int main() {
+    int value = 42;
+    return wrap(value) == 1 && wrap(42) == 2 ? 0 : 1;
 }
 ```
 
@@ -224,9 +272,9 @@ void wrap(T&& arg) {
 
 **If they follow up…**
 
-- **Q:** what is wrong with `return std::move(local);`? **A:** it kills NRVO — a guaranteed elision becomes an explicit move, or a copy when no move ctor exists; the local is already an xvalue at the return point, so `return local;` is what you want.
-- **Q:** why must a move ctor be `noexcept` for `vector`? **A:** reallocation must preserve the strong guarantee; `move_if_noexcept` copies unless the move cannot throw, so a throwing move cannot destroy the old contents.
-- **Q:** can you move from a const object? **A:** no — `std::move(cx)` yields `const T&&`, which binds only to `const T&&` params; nothing can steal from it, so overload resolution falls back to copy.
+- **Q:** what is wrong with `return std::move(local);`? **A:** it prevents optional named return value optimization (NRVO). Use `return local;` for an eligible local: if NRVO is skipped, the language already permits an implicit move.
+- **Q:** what if copying is unavailable and moving can throw? **A:** vector can use the potentially throwing move; if it throws during reallocation, the operation may lose its strong guarantee.
+- **Q:** what does `std::move` do to a const object? **A:** it preserves `const`. The result cannot bind to a conventional move constructor's `T&&`, but it can bind to a copy constructor's `const T&`.
 
 ### templates & two-phase lookup
 
@@ -283,42 +331,57 @@ _How the language describes objects: types, memory layout, and polymorphism._
 4. Why it matters: the **optimizer is entitled to assume these rules hold**, so UB code can pass Debug and misbehave in Release — "it ran" is not evidence.
 
 ```cpp
-double d = 1.0;
-float f = *reinterpret_cast<float*>(&d); // UB: strict aliasing -
-                                         // no float lvalue may read d's bytes
-int bits = std::bit_cast<int>(f);        // C++20: same-size pun, defined
-double* pd = &d;                         // ok: pd denotes d, d is alive
+#include <bit>      // std::bit_cast copies the representation into a new value.
+#include <cstddef>  // std::byte represents a byte without integer arithmetic.
+
+int main() {
+    double d = 1.0;
+    // float f = *reinterpret_cast<float*>(&d); // UB if evaluated: d is a double.
+    double* pointer = &d;
+    constexpr auto byte = std::bit_cast<std::byte>(static_cast<unsigned char>(42));
+    static_assert(byte == std::byte{42});
+    return *pointer == 1.0 ? 0 : 1;
+}
 ```
 
 **Cost / pitfall:** the optimizer is entitled to assume the object model holds, so UB-compiling code can pass Debug and misbehave in Release (or vice versa) — "it ran" is not evidence.
 
 **If they follow up…**
 
-- **Q:** UB vs "unspecified behavior"? **A:** UB: the standard imposes *no* requirement — anything may happen, including silent miscompilation. Unspecified: the implementation may choose among *defined* alternatives (e.g. evaluation order of `&&` operands); every choice is safe.
+- **Q:** UB vs "unspecified behavior"? **A:** UB imposes no requirements. Unspecified behavior allows a choice among defined alternatives, such as which of two ordinary function arguments is evaluated first.
 - **Q:** which lvalues may legally read a `double`'s storage? **A:** lvalues of a compatible type (`double`, `const double`, `double&`, …) plus `char`/`unsigned char`/`std::byte`, which may alias anything. A `float` lvalue is NOT compatible.
 - **Q:** why does the optimizer get to assume strict aliasing? **A:** because then it may keep values in registers and skip reloads between accesses — code that violates aliasing breaks that assumption, which is exactly why Debug passes and Release breaks.
 - **Q:** how does `std::bit_cast` differ from `reinterpret_cast`? **A:** `bit_cast` copies the bit pattern as a *value* into a same-size trivially-copyable target — no pointer, no aliasing involved, fully defined; `reinterpret_cast` reinterprets the storage through a pointer and is UB where aliasing rules forbid it.
 
 ### virtual functions & the vtable
 
-1. Declaring a member function `virtual` puts a **function pointer** for it in the class's **vtable**; each derived class gets its own vtable with its overrides.
-2. Every polymorphic **object** carries a hidden **vptr** pointing at the vtable of its dynamic type.
-3. A call `b->draw()` through a base reference dereferences the vptr, indexes the vtable, and calls the override belonging to the **dynamic** type — resolved at runtime, not compile time.
-4. That's the mechanism behind polymorphism through `Base*`/`Base&` — and why deleting through such a pointer requires a **virtual destructor**: without it, `~Base` runs alone and the derived subobject leaks.
+1. A `virtual` call through a base reference or pointer selects the final override for the object's dynamic type.
+2. A typical implementation stores the targets in a **vtable** and keeps a hidden **vptr** in the object. C++ specifies the dispatch behavior; the table and pointer are implementation details.
+3. For ordinary `delete` through a base pointer that points to a derived object, the base needs a **virtual destructor**. Otherwise the behavior is undefined.
 
 ```cpp
-struct Base { virtual ~Base()=default;
-               virtual void draw(){} };
-Base* b = new Circle;  // b->draw() -> Circle::draw
+struct Base {
+    virtual ~Base() = default;
+    virtual int sides() const { return 0; }
+};
+struct Triangle : Base {
+    int sides() const override { return 3; }
+};
+
+int main() {
+    Triangle triangle;
+    const Base& shape = triangle;
+    return shape.sides() == 3 ? 0 : 1;
+}
 ```
 
-**Cost / pitfall:** one indirection + 8 bytes/object; and a base **without** a virtual destructor leaks when deleted through the base pointer.
+**Cost / pitfall:** the pointer can increase object size, and dispatch can require an indirect call. A compiler that knows the target can call it directly or inline it.
 
 **If they follow up…**
 
-- **Q:** what is the actual cost of a virtual call? **A:** load the vptr, index the vtable, indirect-call — the indirection defeats most inlining and can miss the branch predictor; small per call, but it compounds in hot loops.
-- **Q:** what happens if a constructor or destructor calls a virtual member? **A:** dispatch resolves to the class *currently being constructed/destroyed* — the vptr is the current class's, so a derived override is never reached. Calling a pure virtual there is UB.
-- **Q:** can you get polymorphism without a vtable? **A:** yes — CRTP (compile-time dispatch), or `std::variant` + `std::visit` for a closed set of types: both resolve statically, at the cost of losing runtime heterogeneity.
+- **Q:** can the pointer size tell you the exact cost? **A:** no. Layout is implementation-dependent, and a virtual call may be devirtualized.
+- **Q:** what if a base constructor calls a virtual member on the object under construction? **A:** it calls the base's override, because the derived part is not constructed yet. A virtual call to a pure virtual function in that situation is UB.
+- **Q:** what are the alternatives? **A:** CRTP (the next card) picks the implementation at compile time. `std::variant` holds one of a fixed set of types, and `std::visit` selects an overload based on the active alternative at runtime.
 
 ### CRTP & static polymorphism
 
@@ -378,7 +441,7 @@ std::unordered_map<K,V> m;  // m[k] O(1) avg
 std::map<K,V> ord;    // ord[k] O(log n), sorted
 ```
 
-**Cost / pitfall:** `vector<bool>` isn't bit-packed, and `unordered_*` has worst-case O(n) — knowing the trade is the point.
+**Cost / pitfall:** `std::vector<bool>` is a specialization commonly packed into bits. Its element access may give you a proxy rather than a `bool&`. Hash-table lookup can degrade to O(n).
 
 **If they follow up…**
 

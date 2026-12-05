@@ -50,8 +50,14 @@
     background:repeating-linear-gradient(0deg,rgba(255,255,255,.6) 0 1px,transparent 1px 3px);}
   a{color:var(--cyan);text-decoration:none}
   a:hover{color:var(--cyan2)}
+  :focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+  [id]{scroll-margin-top:72px}
   code,pre{font-family:var(--mono)}
   .wrap{max-width:var(--maxw);margin:0 auto;padding:0 22px}
+  .hero-grid,.cards,.primer,.dict,.path,.split{overflow-wrap:anywhere}
+  .hero-grid>*,.cards>*,.primer>*,.dict>*,.path>*,.split>*{min-width:0}
+  .skip-link{position:fixed;top:8px;left:8px;z-index:60;padding:8px 12px;background:var(--panel);transform:translateY(-150%)}
+  .skip-link:focus{transform:none}
 
   /* nav */
   nav{position:sticky;top:0;z-index:40;backdrop-filter:blur(10px);
@@ -67,7 +73,13 @@
   .nav-links .gh{display:inline-flex;align-items:center;gap:7px;color:var(--fg);
     border:1px solid var(--border2);padding:7px 13px;border-radius:8px}
   .nav-links .gh:hover{border-color:var(--cyan);color:var(--cyan2)}
-  @media(max-width:760px){.nav-links a:not(.gh){display:none}}
+  @media(max-width:900px){
+    nav{position:static}
+    .nav-in{height:auto;align-items:flex-start;flex-direction:column;gap:8px;padding-block:12px}
+    .nav-links{flex-wrap:wrap;gap:4px 14px}
+    .nav-links a{padding-block:4px}
+    [id]{scroll-margin-top:12px}
+  }
 
   /* hero */
   header{padding:64px 0 30px}
@@ -111,6 +123,11 @@
   .cursor{display:inline-block;width:8px;height:16px;background:var(--cyan);vertical-align:-2px;
     animation:blink 1s steps(1) infinite;box-shadow:var(--glow)}
   @keyframes blink{50%{opacity:0}}
+  @media(prefers-reduced-motion:reduce){
+    .cursor{animation:none}
+    .btn,.card{transition:none}
+    .btn.primary:hover,.card:hover{transform:none}
+  }
 
   /* sections */
   section{padding:56px 0}
@@ -148,13 +165,15 @@
 
   /* ---- in-depth chapter articles ---- */
   .chapter{background:var(--panel);border:1px solid var(--border);border-radius:12px;margin-bottom:18px;overflow:hidden}
-  .chead{display:flex;align-items:center;gap:16px;padding:16px 22px;background:var(--panel2);border-bottom:1px solid var(--border)}
+  .chead{padding:16px 22px;background:var(--panel2);border-bottom:1px solid var(--border);cursor:pointer;overflow-wrap:anywhere}
+  .chead::marker{color:var(--cyan)}
+  .chead:focus-visible{outline-offset:-3px}
   .cnum{font-size:26px;font-weight:800;color:var(--cyan);line-height:1}
   .ctitle{font-size:16px;font-weight:700}
-  .ctheme{color:var(--green);font-size:12.5px;margin-top:2px}
-  .cread{margin-left:auto;font-size:12.5px;color:var(--dim);white-space:nowrap}
+  .ctheme{display:block;color:var(--green);font-size:12.5px;margin-top:2px}
+  .cread{display:inline-block;margin:12px 26px 0;font-size:12.5px}
   .cread:hover{color:var(--cyan2)}
-  .cbody{padding:22px 26px;font-size:14px}
+  .cbody{padding:16px 26px 22px;font-size:14px;overflow-wrap:anywhere}
   .cbody .dim{color:var(--dim)}
   .cbody h1{font-size:20px;margin:6px 0 14px;color:var(--fg)}
   .cbody h2{font-size:17px;margin:22px 0 10px;color:var(--cyan2)}
@@ -166,8 +185,9 @@
   .cbody li{margin-bottom:6px}
   .cbody code{color:var(--cyan2);background:rgba(34,211,238,.08);padding:1px 6px;border-radius:5px;font-size:12.5px}
   .cbody pre{background:#0a1119;border:1px solid var(--border);border-radius:10px;padding:14px 16px;overflow-x:auto;margin:0 0 14px}
-  .cbody pre code{background:transparent;padding:0}
-  .cbody table{border-collapse:collapse;width:100%;margin:0 0 16px;font-size:13px}
+  .cbody pre code{background:transparent;padding:0;overflow-wrap:normal}
+  .table-scroll{overflow-x:auto;margin:0 0 16px}
+  .cbody table{border-collapse:collapse;width:100%;min-width:28rem;font-size:13px;overflow-wrap:normal}
   .cbody th,.cbody td{border:1px solid var(--border);padding:8px 10px;text-align:left;vertical-align:top}
   .cbody th{background:var(--panel2);color:var(--fg)}
   .cbody td{color:var(--muted)}
@@ -185,6 +205,7 @@
   .pcard code{color:var(--cyan2);background:rgba(34,211,238,.08);padding:1px 6px;border-radius:5px;font-size:12.5px}
   .pcard pre{background:#0a1119;border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin:10px 0;overflow-x:auto}
   .pcard pre code{background:transparent;padding:0;font-size:12px;line-height:1.55;color:#c9d4e0}
+  .pcard pre,.dentry code.sig{overflow-wrap:normal}
   .pcard .cost{margin-top:10px;font-size:12.5px;color:var(--muted);border-left:3px solid var(--amber,#f0b429);padding:4px 0 4px 12px;background:rgba(240,180,41,.05);border-radius:0 6px 6px 0}
   .pcard .cost b{color:#f0b429;font-weight:700}
   .pcard ol.steps{margin:0 0 4px 18px;padding:0}
@@ -192,6 +213,15 @@
   .pcard ol.steps li b{color:var(--fg)}
   .pcard ol.steps li code{font-size:12.5px}
   .pgroup{margin-bottom:26px}
+  .primer-map{margin-bottom:28px;padding:20px 22px;border:1px solid var(--border2);
+    border-radius:12px;background:var(--panel);color:var(--muted)}
+  .primer-map h3{font-size:18px;color:var(--fg);margin:0 0 8px}
+  .primer-map p{max-width:76ch;margin:0 0 12px}
+  .primer-map ol{margin:0 0 14px;padding-left:24px;max-width:76ch}
+  .primer-map li{margin-bottom:8px}
+  .primer-map a{font-weight:700}
+  .primer-map strong{color:var(--fg)}
+  .primer-map p:last-child{margin-bottom:0}
   .pgroup .gtitle{font-size:13px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--green);margin-bottom:12px}
   .pgroup .gtitle::before{content:'// '}
   .pgroup .gdesc{color:var(--dim);font-size:12.5px;margin:-8px 0 14px}
@@ -261,6 +291,7 @@
 </style>
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to content</a>
 <div class="bg"></div>
 <div class="grid-overlay"></div>
 <div class="scanlines"></div>
@@ -287,6 +318,7 @@
   </div>
 </nav>
 
+<main id="main" tabindex="-1">
 <header class="wrap">
   <div class="hero-grid">
     <div>
@@ -301,12 +333,12 @@
       <div class="badges">
         <span class="badge"><span class="c">◆</span> C++20 / 23 / 26</span>
         <span class="badge"><span class="g">✓</span> /W4 clean</span>
-        <span class="badge"><span class="g">✓</span> CTest 8/8</span>
+        <span class="badge"><span class="g">✓</span> CTest 10/10</span>
         <span class="badge"><span class="a">▲</span> MSVC 14.44</span>
         <span class="badge"><span class="c">λ</span> header-only</span>
       </div>
       <div class="cta">
-        <a class="btn primary" href="https://github.com/ZiluTian/concepts-in-cpp" target="_blank" rel="noopener">Read the book on GitHub →</a>
+        <a class="btn primary" href="#primer">Start with the primer →</a>
         <a class="btn ghost" href="#chapters">Browse chapters</a>
       </div>
     </div>
@@ -315,7 +347,7 @@
         <span class="t r"></span><span class="t y"></span><span class="t g"></span>
         <span class="term-title">zsh — ~/concepts-in-cpp</span>
       </div>
-      <div class="term-body" id="boot"></div>
+      <div class="term-body" id="boot" aria-hidden="true"></div>
     </div>
   </div>
 </header>
@@ -334,12 +366,42 @@
   <div class="sec-head">
     <div class="lbl">the ideas, in plain english</div>
     <h2>A C++ primer before you dive in.</h2>
-    <p>Core language, object model, and standard library — plus the modern C++20–26 features
-       each chapter builds on. Every card gives you a plain-English explanation, a tiny example,
-       and the cost or pitfall to remember — the "explain it like I'm interviewing" edition.</p>
+    <p>Modern C++ gives you ways to say what your data means, who keeps it alive,
+       and how to work with it. Start with how those decisions fit together.</p>
+  </div>
+  <div class="primer-map">
+    <h3>The big picture: from text to a result</h3>
+    <p>Imagine a program that reads temperature readings and shows the numbers above 40.
+       It receives <code>"42"</code> and <code>"oops"</code> as text. It accepts
+       <code>42</code>, reports that <code>"oops"</code> isn't a number, and keeps
+       <code>42</code> for later. When it shows the readings above 40, it can scan the
+       stored numbers without making a second collection.</p>
+    <p>Each part of the primer answers a question about that same program:</p>
+    <ol>
+      <li><a href="#primer-language">What does a piece of code mean?</a> The core language
+          distinguishes the text <code>"42"</code> from the integer <code>42</code>.
+          It also lets you tell whether an operation works with an existing number or
+          produces a new one.</li>
+      <li><a href="#primer-objects">Where does the data live, and for how long?</a>
+          Once the program stores <code>42</code>, other code can refer to that stored
+          number. Those references can only be used while the number is still there.
+          This is the object model: what exists in memory and how long it can be used.</li>
+      <li><a href="#primer-library">What tools are already available?</a>
+          A standard-library container can own all the readings. A <em>view</em> lets
+          another part of the program read the same data without copying or owning it.</li>
+      <li><a href="#primer-modern">How do the pieces fit together?</a>
+          Modern C++ can represent “number or reason for failure” as one result, and can
+          express “show only readings above 40” as a filter that runs as you read it.</li>
+    </ol>
+    <p><strong>Check:</strong> If the program discards the collection, can a view still
+       read <code>42</code>? → <em>No. The collection owns the reading; the view only gives access to it.</em></p>
+    <p>On your first pass, read the walkthrough and example in each card. Come back
+       for the interview follow-ups when you can explain the idea in your own words.
+       Or take the big picture straight into <a href="#chapter-01">Chapter&nbsp;01</a>
+       and return to the primer whenever a term slows you down.</p>
   </div>
   <div class="primer">
-    <div class="pgroup">
+    <div class="pgroup" id="primer-language">
       <div class="gtitle">core C++ — language</div>
       <div class="gdesc">The grammar and semantics every chapter leans on: values, lifetimes, and the compile-time machine.</div>
       <div class="primer">
@@ -531,31 +593,27 @@ int main() {
     <div class="pcard">
       <div class="term">the rule of five</div>
       <ol class="steps">
-        <li>The <b>five special members</b>: destructor, copy ctor, copy assign, move ctor,
-          move assign. The compiler generates them for you — but only while you declare none.</li>
-        <li>Declaring <b>any one</b> suppresses the rest (a declared dtor or copy pair kills
-          the move pair). That's why a half-written class silently becomes copy-only.</li>
-        <li>Pick a deliberate pattern: manage a resource → write (or <code>= delete</code>)
-          all five; own only RAII members (<code>unique_ptr</code>/<code>string</code>) →
-          write none (rule of zero).</li>
+        <li>The <b>rule of five</b> concerns the destructor, copy constructor and assignment, and move constructor and assignment. When you define one for a resource-owning class, consider what each of the other four should do.</li>
+        <li>A user-declared destructor suppresses the implicit move constructor and move assignment. It does not by itself delete the copy operations.</li>
+        <li>Prefer the <b>rule of zero</b>: put ownership in a member that already manages it. This example uses <code>std::unique_ptr&lt;int&gt;</code> from <code>&lt;memory&gt;</code>, an exclusive owner that can move but cannot copy.</li>
       </ol>
-      <pre><code>struct Buf {
-  Buf(const&amp;)=default;         // allow copies
-  Buf(Buf&amp;&amp;)=default;
-  ~Buf()=default;              // ...or delete all five
-};</code></pre>
-      <div class="cost"><b>Cost / pitfall:</b> declare only a destructor and you lose the move
-        ops — your "fast" type silently becomes copy-only, or worse, double-frees.</div>
+      <pre><code>#include &lt;memory&gt;       // std::unique_ptr, std::make_unique
+#include &lt;type_traits&gt;  // std::is_copy_constructible_v
+#include &lt;utility&gt;      // std::move
+
+struct Owner { std::unique_ptr&lt;int&gt; value; };
+static_assert(!std::is_copy_constructible_v&lt;Owner&gt;);
+
+int main() {
+    Owner source{std::make_unique&lt;int&gt;(42)};
+    Owner target = std::move(source);
+    return !source.value &amp;&amp; target.value &amp;&amp; *target.value == 42 ? 0 : 1;
+}</code></pre>
+      <div class="cost"><b>Cost / pitfall:</b> an implicit copy of a raw owning pointer copies only the address. If both objects then delete that address, the second deletion is undefined behavior.</div>
       <ol class="fus">
-        <li><b>Q:</b> what exactly does declaring a destructor suppress? <b>A:</b> the
-          implicit <i>move</i> ctor/assign are not generated (the copy pair still is, but
-          deprecated); declaring any copy/move operation suppresses the rest per the table.</li>
-        <li><b>Q:</b> rule of zero vs three vs five? <b>A:</b> zero: own only RAII members,
-          write nothing; three/five: manage raw resources, write the matching set. A custom
-          destructor plus implicit moves is the classic half-written class.</li>
-        <li><b>Q:</b> can a type be copyable but not movable? <b>A:</b> yes — a reference or
-          const member deletes the move ops (a reference cannot be reseated) while the copy
-          pair remains available.</li>
+        <li><b>Q:</b> what exactly does declaring a destructor suppress? <b>A:</b> the implicit move operations. Copy operations can still be generated when the members permit it, though relying on implicit copy definitions alongside a user-declared destructor is deprecated.</li>
+        <li><b>Q:</b> rule of zero vs three vs five? <b>A:</b> zero delegates ownership to members; three considers destruction and copying together; five also considers moving.</li>
+        <li><b>Q:</b> does a reference member prevent move construction? <b>A:</b> no. A new reference member can bind to the same object. Defaulted copy and move assignment are deleted because the existing reference cannot be reseated.</li>
       </ol>
     </div>
     <div class="pcard">
@@ -564,34 +622,32 @@ int main() {
         <li><code>std::move(x)</code> is defined as <code>static_cast&lt;T&amp;&amp;&gt;(x)</code>.
           It moves nothing — it re-casts the lvalue <code>x</code> to an xvalue so overload
           resolution may pick a move ctor/assign.</li>
-        <li>The chosen move ctor then <b>steals</b>: it takes the source's resources (e.g. the
-          pointer) and leaves the source in a <b>valid but unspecified</b> state — you may only
-          destroy or reassign it afterwards.</li>
-        <li><b>Why <code>noexcept</code> matters:</b> <code>vector</code>'s reallocation uses
-          <code>std::move_if_noexcept</code> — it moves only if the move ctor is
-          <code>noexcept</code>, otherwise copies, to preserve the strong exception guarantee.</li>
+        <li>A move constructor may transfer resources. Standard-library objects are generally left valid but unspecified unless documented otherwise: operations without preconditions are still safe.</li>
+        <li><b>Why <code>noexcept</code> matters:</b> during vector reallocation, a non-throwing move is safe to use. When move can throw and copying is available, copying can preserve the original elements if construction fails.</li>
         <li>In a template, <code>T&amp;&amp;</code> with deduced <code>T</code> is a
           <b>forwarding reference</b>; <code>std::forward&lt;T&gt;(a)</code> reproduces
           <code>a</code>'s original value category — that is perfect forwarding.</li>
       </ol>
-      <pre><code>template&lt;class T&gt;
-void wrap(T&amp;&amp; arg) {
-  store(std::forward&lt;T&gt;(arg));  // keeps lvalue/rvalue
+      <pre><code>#include &lt;utility&gt;  // std::forward preserves lvalue/rvalue binding.
+
+constexpr int select(int&amp;) { return 1; }
+constexpr int select(int&amp;&amp;) { return 2; }
+
+template&lt;class T&gt;
+constexpr int wrap(T&amp;&amp; arg) {
+    return select(std::forward&lt;T&gt;(arg));
+}
+
+int main() {
+    int value = 42;
+    return wrap(value) == 1 &amp;&amp; wrap(42) == 2 ? 0 : 1;
 }</code></pre>
       <div class="cost"><b>Cost / pitfall:</b> <code>std::move</code> never moves — it only casts.
         Moving from a value you still use leaves it in a valid-but-unspecified state.</div>
       <ol class="fus">
-        <li><b>Q:</b> what is wrong with <code>return std::move(local);</code>? <b>A:</b> it
-          kills NRVO — a guaranteed elision becomes an explicit move, or a copy when no move
-          ctor exists; the local is already an xvalue at the return point, so
-          <code>return local;</code> is what you want.</li>
-        <li><b>Q:</b> why must a move ctor be <code>noexcept</code> for
-          <code>vector</code>? <b>A:</b> reallocation must preserve the strong guarantee;
-          <code>move_if_noexcept</code> copies unless the move cannot throw, so a throwing
-          move cannot destroy the old contents.</li>
-        <li><b>Q:</b> can you move from a const object? <b>A:</b> no — <code>std::move(cx)</code>
-          yields <code>const T&amp;&amp;</code>, which binds only to <code>const T&amp;&amp;</code>
-          params; nothing can steal from it, so overload resolution falls back to copy.</li>
+        <li><b>Q:</b> what is wrong with <code>return std::move(local);</code>? <b>A:</b> it prevents optional named return value optimization (NRVO). Use <code>return local;</code> for an eligible local: if NRVO is skipped, the language already permits an implicit move.</li>
+        <li><b>Q:</b> what if copying is unavailable and moving can throw? <b>A:</b> vector can use the potentially throwing move; if it throws during reallocation, the operation may lose its strong guarantee.</li>
+        <li><b>Q:</b> what does <code>std::move</code> do to a const object? <b>A:</b> it preserves <code>const</code>. The result cannot bind to a conventional move constructor's <code>T&amp;&amp;</code>, but it can bind to a copy constructor's <code>const T&amp;</code>.</li>
       </ol>
     </div>
     <div class="pcard">
@@ -659,7 +715,7 @@ constinit  int h = f();          // static-initialized</code></pre>
       </div>
     </div>
 
-    <div class="pgroup">
+    <div class="pgroup" id="primer-objects">
       <div class="gtitle">core C++ — object model</div>
       <div class="gdesc">How the language describes objects: types, memory layout, and polymorphism.</div>
       <div class="primer">
@@ -679,19 +735,23 @@ constinit  int h = f();          // static-initialized</code></pre>
         <li>Why it matters: the <b>optimizer is entitled to assume these rules hold</b>, so
           UB code can pass Debug and misbehave in Release — "it ran" is not evidence.</li>
       </ol>
-      <pre><code>double d = 1.0;
-float f = *reinterpret_cast&lt;float*&gt;(&amp;d); // UB: strict aliasing -
-                                         // no float lvalue may read d's bytes
-int bits = std::bit_cast&lt;int&gt;(f);        // C++20: same-size pun, defined
-double* pd = &amp;d;                          // ok: pd denotes d, d is alive</code></pre>
+      <pre><code>#include &lt;bit&gt;      // std::bit_cast copies the representation into a new value.
+#include &lt;cstddef&gt;  // std::byte represents a byte without integer arithmetic.
+
+int main() {
+    double d = 1.0;
+    // float f = *reinterpret_cast&lt;float*&gt;(&amp;d); // UB if evaluated: d is a double.
+    double* pointer = &amp;d;
+    constexpr auto byte = std::bit_cast&lt;std::byte&gt;(static_cast&lt;unsigned char&gt;(42));
+    static_assert(byte == std::byte{42});
+    return *pointer == 1.0 ? 0 : 1;
+}</code></pre>
       <div class="cost"><b>Cost / pitfall:</b> the optimizer is entitled to assume the object
         model holds, so UB-compiling code can pass Debug and misbehave in Release (or
         vice versa) — "it ran" is not evidence.</div>
       <ol class="fus">
-        <li><b>Q:</b> UB vs "unspecified behavior"? <b>A:</b> UB: the standard imposes <i>no</i>
-          requirement — anything may happen, including silent miscompilation. Unspecified: the
-          implementation may choose among <i>defined</i> alternatives (e.g. evaluation order of
-          <code>&amp;&amp;</code> operands); every choice is safe.</li>
+        <li><b>Q:</b> UB vs "unspecified behavior"? <b>A:</b> UB imposes no requirements.
+          Unspecified behavior allows a choice among defined alternatives, such as which of two ordinary function arguments is evaluated first.</li>
         <li><b>Q:</b> which lvalues may legally read a <code>double</code>'s storage? <b>A:</b>
           lvalues of a compatible type (<code>double</code>, <code>const double</code>,
           <code>double&amp;</code>, …) plus <code>char</code>/<code>unsigned char</code>/<code>std::byte</code>,
@@ -709,34 +769,28 @@ double* pd = &amp;d;                          // ok: pd denotes d, d is alive</c
     <div class="pcard">
       <div class="term">virtual functions &amp; the vtable</div>
       <ol class="steps">
-        <li>Declaring a member function <code>virtual</code> puts a <b>function pointer</b>
-          for it in the class's <b>vtable</b>; each derived class gets its own vtable with
-          its overrides.</li>
-        <li>Every polymorphic <b>object</b> carries a hidden <b>vptr</b> pointing at the
-          vtable of its dynamic type.</li>
-        <li>A call <code>b-&gt;draw()</code> through a base reference dereferences the vptr,
-          indexes the vtable, and calls the override belonging to the <b>dynamic</b> type —
-          resolved at runtime, not compile time.</li>
-        <li>That's the mechanism behind polymorphism through <code>Base*</code>/<code>Base&amp;</code>
-          — and why deleting through such a pointer requires a <b>virtual destructor</b>:
-          without it, <code>~Base</code> runs alone and the derived subobject leaks.</li>
+        <li>A <code>virtual</code> call through a base reference or pointer selects the final override for the object's dynamic type.</li>
+        <li>A typical implementation stores the targets in a <b>vtable</b> and keeps a hidden <b>vptr</b> in the object. C++ specifies the dispatch behavior; the table and pointer are implementation details.</li>
+        <li>For ordinary <code>delete</code> through a base pointer that points to a derived object, the base needs a <b>virtual destructor</b>. Otherwise the behavior is undefined.</li>
       </ol>
-      <pre><code>struct Base { virtual ~Base()=default;
-               virtual void draw(){} };
-Base* b = new Circle;  // b-&gt;draw() -&gt; Circle::draw</code></pre>
-      <div class="cost"><b>Cost / pitfall:</b> one indirection + 8 bytes/object; and a base
-        <b>without</b> a virtual destructor leaks when deleted through the base pointer.</div>
+      <pre><code>struct Base {
+    virtual ~Base() = default;
+    virtual int sides() const { return 0; }
+};
+struct Triangle : Base {
+    int sides() const override { return 3; }
+};
+
+int main() {
+    Triangle triangle;
+    const Base&amp; shape = triangle;
+    return shape.sides() == 3 ? 0 : 1;
+}</code></pre>
+      <div class="cost"><b>Cost / pitfall:</b> the pointer can increase object size, and dispatch can require an indirect call. A compiler that knows the target can call it directly or inline it.</div>
       <ol class="fus">
-        <li><b>Q:</b> what is the actual cost of a virtual call? <b>A:</b> load the vptr, index
-          the vtable, indirect-call — the indirection defeats most inlining and can miss the
-          branch predictor; small per call, but it compounds in hot loops.</li>
-        <li><b>Q:</b> what happens if a constructor or destructor calls a virtual member?
-          <b>A:</b> dispatch resolves to the class <i>currently being constructed/destroyed</i> —
-          the vptr is the current class's, so a derived override is never reached. Calling a
-          pure virtual there is UB.</li>
-        <li><b>Q:</b> can you get polymorphism without a vtable? <b>A:</b> yes — CRTP (compile-time
-          dispatch), or <code>std::variant</code> + <code>std::visit</code> for a closed set of
-          types: both resolve statically, at the cost of losing runtime heterogeneity.</li>
+        <li><b>Q:</b> can the pointer size tell you the exact cost? <b>A:</b> no. Layout is implementation-dependent, and a virtual call may be devirtualized.</li>
+        <li><b>Q:</b> what if a base constructor calls a virtual member on the object under construction? <b>A:</b> it calls the base's override, because the derived part is not constructed yet. A virtual call to a pure virtual function in that situation is UB.</li>
+        <li><b>Q:</b> what are the alternatives? <b>A:</b> CRTP (the next card) picks the implementation at compile time. <code>std::variant</code> holds one of a fixed set of types, and <code>std::visit</code> selects an overload based on the active alternative at runtime.</li>
       </ol>
     </div>
     <div class="pcard">
@@ -803,7 +857,7 @@ int v = any_cast&lt;int&gt;(a);       // must match</code></pre>
       </div>
     </div>
 
-    <div class="pgroup">
+    <div class="pgroup" id="primer-library">
       <div class="gtitle">core C++ — standard library</div>
       <div class="gdesc">The containers, algorithms, and smart pointers you should reach for by default.</div>
       <div class="primer">
@@ -822,8 +876,7 @@ int v = any_cast&lt;int&gt;(a);       // must match</code></pre>
       <pre><code>std::vector&lt;int&gt; v;    // v[i]  O(1)
 std::unordered_map&lt;K,V&gt; m;  // m[k] O(1) avg
 std::map&lt;K,V&gt; ord;    // ord[k] O(log n), sorted</code></pre>
-      <div class="cost"><b>Cost / pitfall:</b> <code>vector&lt;bool&gt;</code> isn't bit-packed,
-        and <code>unordered_*</code> has worst-case O(n) — knowing the trade is the point.</div>
+      <div class="cost"><b>Cost / pitfall:</b> <code>std::vector&lt;bool&gt;</code> is a specialization commonly packed into bits. Its element access may give you a proxy rather than a <code>bool&amp;</code>. Hash-table lookup can degrade to O(n).</div>
       <ol class="fus">
         <li><b>Q:</b> why is <code>push_back</code> amortised-O(1) but not worst-case-O(1)?
           <b>A:</b> growing reallocates and move/copies every element — that one operation is
@@ -937,7 +990,7 @@ log("literal");                 // view into rodata</code></pre>
       </div>
     </div>
 
-    <div class="pgroup">
+    <div class="pgroup" id="primer-modern">
       <div class="gtitle">modern library features (C++20–26)</div>
       <div class="gdesc">The chapter-specific machinery — each one gets its own chapter below.</div>
       <div class="primer">
@@ -1567,9 +1620,10 @@ if(flag.load(std::memory_order_acquire)==1)
     <div class="lbl">the curriculum</div>
     <h2>Nine chapters, taught deeply — eight feature clusters plus the core language itself.</h2>
     <p>Each chapter is a standalone project: a motivating README, a header-only
-       library, a self-checking demo, and a CTest target. Click through to read it on GitHub.</p>
+       library, a self-checking demo, and a CTest target. Choose a chapter to read it here.</p>
   </div>
   <div class="cards" id="cards"></div>
+  <noscript><p><a href="https://github.com/ZiluTian/concepts-in-cpp#the-study-path">Browse all chapters on GitHub</a>.</p></noscript>
 </section>
 
 <section class="wrap" id="depth">
@@ -1577,7 +1631,7 @@ if(flag.load(std::memory_order_acquire)==1)
     <div class="lbl">in depth</div>
     <h2>Chapter by chapter, explained.</h2>
     <p>The full teaching text for each chapter — motivation, mechanism, worked
-       examples, and the interview takeaways — rendered right here from the book.</p>
+        examples, and the interview takeaways. Open a chapter to load its lesson.</p>
   </div>
   <div id="depth-list"></div>
 </section>
@@ -1600,9 +1654,9 @@ if(flag.load(std::memory_order_acquire)==1)
 <section class="wrap" id="quickstart">
   <div class="sec-head">
     <div class="lbl">get it running</div>
-    <h2>Clone, build, test — three commands.</h2>
-    <p>Every chapter also builds standalone. Verified on MSVC 14.44 where
-       <code style="color:var(--cyan2)">/std:c++latest</code> currently means C++26.</p>
+    <h2>Clone, build, test.</h2>
+    <p>Every chapter also builds standalone. These commands use Visual Studio 2022
+       with the C++ workload and CMake 3.21 or newer.</p>
   </div>
   <div class="split">
     <div class="code-card">
@@ -1687,6 +1741,7 @@ ctest   --test-dir build -C Release --output-on-failure
   </div>
 </section>
 
+</main>
 <footer>
   <div class="wrap foot">
     <div class="sig">concepts-in-cpp · a study book, built &amp; verified on MSVC 14.44</div>
@@ -1717,7 +1772,7 @@ const CHAPTERS = [
    explain:"Computation moved into the compiler: consteval immediate functions build a compile-time DSL — strings, a type-level AST, a recursive-descent parser, integer sqrt — so the object file contains answers, not the code to find them.",
    learn:["consteval","immediate functions","type-level AST","compile-time parsing","constexpr recursion"]},
   {n:"05",dir:"05-expected-strong-types",title:"expected-strong-types",theme:"std::expected + strong types",
-   explain:"Error-as-value the C++23 way: std::expected fed by allocation-free from_chars, wrapped in strong (newtype) quantities and IDs so units can't be mixed, and chained with the monadic map / and_then / or_else combinators the standard intentionally doesn't ship.",
+    explain:"Error-as-value the C++23 way: parse with allocation-free from_chars, use distinct types for quantities and IDs, and chain fallible operations with map, and_then, and or_else. The standard spelling for map is transform.",
    learn:["std::expected","std::unexpected","from_chars","newtype / strong types","monadic combinators"]},
   {n:"06",dir:"06-concurrency-lockfree",title:"concurrency-lockfree",theme:"Lock-free SPSC + jthread pool",
    explain:"Real concurrency: a lock-free single-producer/single-consumer ring buffer where the acquire/release memory ordering IS the synchronization, plus a jthread worker pool driven by stop_source / stop_token / stop_callback for cooperative cancellation.",
@@ -1732,61 +1787,92 @@ const CHAPTERS = [
     explain:"The catch-all deep dive into the language itself: construction/destruction order, copy elision vs NRVO, noexcept moves, UB and bit_cast, casts and keywords, layout/alignment/padding, ODR and linking, lambdas and std::function, floating-point traps, STL internals, and exception-safety guarantees - every claim proven by static_assert or a runtime check.",
     learn:["ctor/dtor order","NRVO & elision","move_if_noexcept","bit_cast & UB","layout/padding","ODR & linking","STL internals","exception safety"]},
 ];
-const PATH = ["01","02","03","04","05","06","07","08","09"];
-
 // ---- render chapters ----------------------------------------------------
 const cardsEl = document.getElementById('cards');
 const ghBase = "https://github.com/ZiluTian/concepts-in-cpp/tree/main/";
+const text = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 cardsEl.innerHTML = CHAPTERS.map(c => `
-  <a class="card" href="${ghBase}${c.dir}" target="_blank" rel="noopener">
+  <a class="card" href="#chapter-${c.n}">
     <div class="num">${c.n}</div>
     <h3><span class="hash">#</span>${c.title}</h3>
     <div class="theme">${c.theme}</div>
-    <p class="explain">${c.explain}</p>
+    <p class="explain">${text(c.explain)}</p>
     <div class="learn-label">what it proves</div>
-    <div class="tags">${c.learn.map(t=>`<span class="tag">${t}</span>`).join('')}</div>
-    <div class="read">read the full chapter on github →</div>
+    <div class="tags">${c.learn.map(t=>`<span class="tag">${text(t)}</span>`).join('')}</div>
+    <div class="read">read the full chapter →</div>
   </a>`).join('');
 
 // ---- in-depth chapter articles (rendered from the book) -----------------
 const RAW = "https://raw.githubusercontent.com/ZiluTian/concepts-in-cpp/main/";
 const depthEl = document.getElementById('depth-list');
 depthEl.innerHTML = CHAPTERS.map(c=>`
-  <article class="chapter">
-    <div class="chead">
-      <div class="cnum">${c.n}</div>
-      <div>
-        <div class="ctitle">${c.title}</div>
-        <div class="ctheme">${c.theme}</div>
-      </div>
-      <a class="cread" href="${ghBase}${c.dir}" target="_blank" rel="noopener">read on github →</a>
-    </div>
-    <div class="cbody" id="cbody-${c.n}"><span class="dim">loading chapter…</span></div>
-  </article>`).join('');
+  <details class="chapter" id="chapter-${c.n}">
+    <summary class="chead">
+      <span class="cnum">${c.n}</span>
+      <span class="ctitle">${c.title}</span>
+      <span class="ctheme">${c.theme}</span>
+    </summary>
+    <a class="cread" href="${ghBase}${c.dir}">Read ${c.title} on GitHub →</a>
+    <div class="cbody" id="cbody-${c.n}"></div>
+  </details>`).join('');
 async function loadChapter(c){
   const body = document.getElementById('cbody-'+c.n);
+  if(body.dataset.state) return;
+  body.dataset.state = 'loading';
+  body.innerHTML = '<p role="status">Loading chapter…</p>';
   try{
     if(!window.marked) throw new Error('marked missing');
     const res = await fetch(RAW + c.dir + '/README.md');
     if(!res.ok) throw new Error('http '+res.status);
     const md = await res.text();
     body.innerHTML = marked.parse(md);
-    if(window.hljs) body.querySelectorAll('pre code').forEach(b=>hljs.highlightElement(b));
+    body.dataset.state = 'loaded';
   }catch(e){
-    body.innerHTML = `<p class="explain">${c.explain}</p>
-      <div class="learn-label">what it proves</div>
-      <div class="tags">${c.learn.map(t=>`<span class="tag">${t}</span>`).join('')}</div>`;
+    delete body.dataset.state;
+    body.innerHTML = '<p role="status">Could not load this chapter. Use the GitHub link above, or close and reopen the chapter to retry.</p>';
+    return;
   }
+  body.querySelectorAll('table').forEach(table=>{
+    const wrapper = document.createElement('div');
+    wrapper.className = 'table-scroll';
+    wrapper.tabIndex = 0;
+    wrapper.setAttribute('role', 'region');
+    wrapper.setAttribute('aria-label', 'Chapter table');
+    table.before(wrapper);
+    wrapper.append(table);
+  });
+  if(window.hljs) body.querySelectorAll('pre code').forEach(b=>hljs.highlightElement(b));
 }
-CHAPTERS.forEach(loadChapter);
+CHAPTERS.forEach(c=>{
+  const chapter = document.getElementById(`chapter-${c.n}`);
+  chapter.addEventListener('toggle', ()=>{
+    if(chapter.open) loadChapter(c);
+  });
+});
+
+function openLinkedChapter(){
+  const chapter = document.getElementById(location.hash.slice(1));
+  if(!chapter?.matches('details.chapter')) return;
+  chapter.open = true;
+  chapter.querySelector('summary').focus({preventScroll:true});
+  chapter.scrollIntoView();
+}
+window.addEventListener('hashchange', openLinkedChapter);
+document.addEventListener('click', event=>{
+  const link = event.target.closest('a[href^="#chapter-"]');
+  // A second click on the current fragment does not fire hashchange.
+  if(link && link.hash === location.hash) openLinkedChapter();
+});
 
 // ---- render study path --------------------------------------------------
 const pathEl = document.getElementById('pathline');
-pathEl.innerHTML = PATH.map(n=>{
-  const c = CHAPTERS.find(x=>x.n===n);
+pathEl.innerHTML = `<a class="node base" href="#primer"><div class="n">00</div><div class="t">primer</div></a>` +
+CHAPTERS.map(c=>{
+  const n = c.n;
   const cls = n==="07" ? "cap" : (n==="08" ? "base" : (n==="09" ? "core" : ""));
-  return `<div class="node ${cls}"><div class="n">${n}</div><div class="t">${c.title}</div></div>`;
+  return `<a class="node ${cls}" href="#chapter-${n}"><div class="n">${n}</div><div class="t">${c.title}</div></a>`;
 }).join('');
+openLinkedChapter();
 
 // ---- boot terminal typing ----------------------------------------------
 const BOOT = [
@@ -1800,11 +1886,12 @@ const BOOT = [
   {p:true,  t:"cmake --build build --config Release && ctest"},
   {o:true,  t:"[build] 19/19 targets · 0 errors · 0 warnings", cls:"out"},
   {o:true,  t:"100% tests passed out of 10", cls:"ok"},
-  {p:true,  t:"./build/Release/demo08.exe", },
+  {p:true,  t:".\\build\\08-resource-management\\Release\\demo08.exe"},
   {o:true,  t:"demo08: all in-demo checks passed", cls:"ok"},
   {p:true,  t:"_", cursor:true},
 ];
 const bootEl = document.getElementById('boot');
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let li = 0;
 function typeLine(){
   if(li >= BOOT.length) return;
@@ -1817,6 +1904,11 @@ function typeLine(){
     bootEl.appendChild(div);
     const cmdEl = div.querySelector('.cmd');
     const text = b.t === "_" ? "" : b.t;
+    if(reduceMotion){
+      cmdEl.textContent = text;
+      typeLine();
+      return;
+    }
     let ci = 0;
     const tick = ()=>{
       if(ci <= text.length){
@@ -1831,7 +1923,8 @@ function typeLine(){
     div.innerHTML = `<span class="${b.cls||'out'}"></span>`;
     bootEl.appendChild(div);
     div.firstChild.textContent = b.t;
-    setTimeout(typeLine, 130);
+    if(reduceMotion) typeLine();
+    else setTimeout(typeLine, 130);
   }
 }
 typeLine();

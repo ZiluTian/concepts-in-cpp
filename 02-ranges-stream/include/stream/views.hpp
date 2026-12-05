@@ -17,15 +17,14 @@
 //
 // NOTE: the `static_assert`s that PROVE the protocol live at namespace scope
 // (after the class), NOT inside the class body. Inside the body the type is
-// still incomplete, and evaluating `range<T>` (which inspects `begin(t)`) would
-// read an uninitialized symbol and fail.
+// still incomplete; wait until its full interface is available to check the concept.
 #pragma once
 
-#include <ranges>
-#include <span>
+#include <compare>
 #include <concepts>
 #include <cstddef>
-#include <type_traits>
+#include <ranges>
+#include <span>
 
 namespace stream {
 
@@ -39,7 +38,7 @@ template<class T>
 class sliding_window_view : public std::ranges::view_base {
     std::span<const T> base_;   // non-owning contiguous view of the source data
     std::size_t N_;             // window size (elements per window)
-    std::size_t count_;         // number of windows = base_.size() - N + 1
+    std::size_t count_;         // zero for width 0 or a source shorter than N
 
     // A forward iterator over the windows. Dereferencing returns a span of N
     // consecutive source elements.
@@ -62,7 +61,7 @@ class sliding_window_view : public std::ranges::view_base {
 
 public:
     sliding_window_view(std::span<const T> b, std::size_t n)
-        : base_{b}, N_{n}, count_(b.size() >= n ? b.size() - n + 1 : 0) {}
+        : base_{b}, N_{n}, count_(n != 0 && b.size() >= n ? b.size() - n + 1 : 0) {}
 
     const_iterator begin() const { return const_iterator{base_.data(), 0, N_}; }
     const_iterator end()   const { return const_iterator{base_.data(), count_, N_}; }
@@ -98,9 +97,13 @@ struct windows_factory : std::ranges::range_adaptor_closure<windows_factory> {
     constexpr explicit windows_factory(std::size_t n_) noexcept : n{n_} {}
 
     template<std::ranges::contiguous_range Base>
-    auto operator()(const Base& b) const {
-        using T = std::remove_cvref_t<std::ranges::range_value_t<Base>>;
-        return sliding_window_view<T>(std::span<const T>{b.data(), b.size()}, n);
+        requires std::ranges::sized_range<Base> && std::ranges::borrowed_range<Base> &&
+                 std::convertible_to<std::ranges::range_reference_t<Base>,
+                                     const std::ranges::range_value_t<Base>&>
+    auto operator()(Base&& b) const {
+        using T = std::ranges::range_value_t<Base>;
+        return sliding_window_view<T>(
+            std::span<const T>{std::ranges::data(b), std::ranges::size(b)}, n);
     }
 };
 
@@ -113,10 +116,9 @@ inline constexpr windows_fn windows{};   // use as:  nums | stream::windows(3)
 // ---------------------------------------------------------------------------
 // Tiny generic folds over ANY range (container OR view).
 //
-// MSVC 14.44 does not yet ship the C++23 *ranged* numeric algorithms
-// (std::accumulate(range, init), std::reduce(range, init)), and std::ranges has
-// no count_if. So we roll our own with a plain range-for. This is also a nice
-// example of writing a generic consumer.
+// These loops illustrate how a generic consumer traverses a range.
+// For library alternatives, see std::ranges::fold_left (C++23),
+// std::ranges::distance, and std::ranges::count_if.
 // ---------------------------------------------------------------------------
 template<std::ranges::input_range R>
 auto sum(const R& r) {

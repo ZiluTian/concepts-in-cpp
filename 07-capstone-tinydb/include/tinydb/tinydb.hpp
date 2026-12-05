@@ -15,12 +15,12 @@
 // policy) is the natural 2D front door.
 //
 // C++ standard notes (verified on MSVC 14.4x /std:c++latest):
-//  - mdspan 2D access is `view[std::array<index_t, 2>{r, c}]`
-//    (operator[] chaining is C++26).
+//  - This chapter uses mdspan's array subscript, `view[std::array<index_t, 2>{r, c}]`,
+//    an alternative to the C++23 multidimensional subscript `view[r, c]`.
 //  - expected<void, E>: the DEFAULT-constructed object is in the VALUE
 //    state (for void T) — `return {};` in a function returning
-//    expected<void, E> means "success". (For non-void T it would be the
-//    error state — the most subtle overload in this header.)
+//    expected<void, E> means "success". With a default-constructible non-void T,
+//    the default constructor instead value-initializes a T in the value state.
 #pragma once
 
 #include <array>
@@ -65,7 +65,7 @@ class table {
     md_const_t cview() const { return md_const_t{buf_.data(), extents_t{}}; }
     md_mut_t   mview()       { return md_mut_t{buf_.data(), extents_t{}}; }
 
-    // The 2D index spelling that works before C++26.
+    // Package both indices for mdspan's array subscript overload.
     static constexpr std::array<std::size_t, 2> at(std::size_t r, std::size_t c) {
         return {r, c};
     }

@@ -180,10 +180,10 @@ Reading the aliases, template argument by template argument:
    passes the data pointer plus a default-constructed `extents_t{}` — for static
    extents, that default *is* the fixed 16×4 shape.
 
-Now the quirk. You would *love* to write `view[r][c]`, but chained `operator[]` on
-`mdspan` is C++26 and not available on this toolchain (MSVC `/std:c++latest` today) —
-so the header isolates the pre-C++26 spelling in one helper: `at(r, c)` hands back a
-`std::array<std::size_t, 2>{r, c}`, and every 2D access in the file goes through it.
+`std::mdspan` is a C++23 view. A two-dimensional `mdspan` accepts both indices in
+one subscript: `view[r, c]`. The chapter uses the array overload instead: `at(r, c)`
+returns `std::array<std::size_t, 2>{r, c}`, so `view[at(r, c)]` passes both indices
+together. These two spellings select the same element.
 
 ```cpp
 // Complete program — at() is verbatim from include/tinydb/tinydb.hpp
@@ -193,7 +193,7 @@ so the header isolates the pre-C++26 spelling in one helper: `at(r, c)` hands ba
 #include <print>      // <- standard library: std::print
 
 struct table {   // <- chapter-defined, §7.1 — skeleton: only what at() needs
-// The 2D index spelling that works before C++26.
+// Package both indices for mdspan's array subscript overload.
 static constexpr std::array<std::size_t, 2> at(std::size_t r, std::size_t c) {
     return {r, c};
 }
@@ -205,10 +205,9 @@ int main() {
 }
 ```
 
-**Check:** what would change on a C++26 toolchain? → *Only the spelling: `at()`
-disappears and `mview()[at(r, c)]` becomes `mview()[r][c]`. Semantics — layout,
-strides, zero-copy — are identical, which is exactly why the header isolates the
-spelling in one helper.*
+**Check:** why does `view[r][c]` mean something different? → *It would require
+`view[r]` to return a row that is itself subscriptable. This `mdspan` expects both
+indices at once, either as `view[r, c]` or as an array.*
 
 ## 7.4 `expected` on every fallible operation
 
@@ -356,9 +355,8 @@ Here the layout decision pays off. Because a column is `ROWS` consecutive ints,
 compile-time size over memory that already exists, zero copies. That makes every
 column a first-class range, so chapter 02's `views::filter` / `views::transform`
 pipelines run on it directly: the demo filters `column(0)` for values > 40 (exactly
-one hit — the 50) and sums `2 * column(1)` to 136 (unset rows contribute 0). One
-toolchain note, straight from `main.cpp`: `std::ranges::reduce` is not in this MSVC
-yet, so the demo hand-rolls its sum.
+one hit — the 50) and sums `2 * column(1)` to 136 (unset rows contribute 0).
+The demo uses a loop so you can see where the lazy pipeline is consumed.
 
 ```cpp
 // Complete program — column() is verbatim from include/tinydb/tinydb.hpp
@@ -684,10 +682,9 @@ value state — there is no value to carry, so "constructed" means "succeeded". 
 non-void sibling `expected<int, err>` carries its value inside the expected, which
 is why `get` returns the read itself (§7.4).
 
-**Q: Why can't you write `view[r][c]` on this `mdspan`?** — A: Chained `operator[]`
-is C++26; on this toolchain you index with a single subscript —
-`view[std::array<std::size_t, 2>{r, c}]` — which is exactly what the header's
-`at(r, c)` helper packages up (§7.3).
+**Q: Why can't you write `view[r][c]` on this `mdspan`?** — A: Both indices belong
+in one subscript. Use `view[r, c]` or the array form packaged by the header's
+`at(r, c)` helper (§7.3).
 
 **Q: What makes the SPSC queue lock-free without a compare-and-swap?** — A: Strict
 ownership: the producer only writes `tail_`, the consumer only writes `head_`, so

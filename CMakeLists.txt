@@ -8,7 +8,7 @@
 #   cmake --build build --config Release
 #   ctest --test-dir build -C Release --output-on-failure
 #
-# Each chapter's demoNN.exe lands in build\Release\ and prints a guided,
+# Each chapter's demoNN.exe lands in build\<chapter>\Release\ and prints a guided,
 # self-checking tour. Each chapter owns its compiler flags (see its CMakeLists),
 # so the root deliberately does not re-add them.
 cmake_minimum_required(VERSION 3.20)

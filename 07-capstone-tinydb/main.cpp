@@ -80,8 +80,7 @@ int main() {
         }
         DEMO_CHECK(count_gt40 == 1);              // only the 50
 
-        // transform + a manual reduce (std::ranges::reduce is not in this
-        // MSVC — rolling your own is the documented fallback):
+        // Consume the lazy transform and accumulate its values.
         long twice_col1 = 0;
         for (int v : std::views::transform(t.column(1), [](int x) { return 2 * x; }))
             twice_col1 += v;
