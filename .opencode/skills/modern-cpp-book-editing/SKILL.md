@@ -6,7 +6,7 @@ description: Design and revise the concepts-in-cpp book, from the primer's C++ m
 ## When to use
 
 Use this when editing a chapter, the primer or dictionary, or how the book is presented
-on `docs/index.html`. The failure mode to avoid is a reference sheet: a list of terms
+on the `docs/` site pages. The failure mode to avoid is a reference sheet: a list of terms
 that makes the reader reverse-engineer the lesson from `main.cpp`.
 
 ## Design the reading path before writing the details
@@ -157,7 +157,8 @@ that makes the reader reverse-engineer the lesson from `main.cpp`.
   material under a related section or give it a descriptive heading. If the primer
   points to the lesson, verify the link on the actual reading surface.
 - **Mirror primer and dictionary changes deliberately.** Their flashcards are inlined
-  in `docs/index.html`, so changing the Markdown alone does not update the site.
+  in `docs/primer.html` and `docs/dictionary.html`, so changing the Markdown alone does
+  not update the site.
   Compare examples and checks across both surfaces, including the browser's rendered
   text. For a site change, try Previous and Next from midway down a long card,
   direct number selection, and mind-map links on desktop and a narrow viewport.
@@ -169,16 +170,23 @@ that makes the reader reverse-engineer the lesson from `main.cpp`.
 - **Publish by default.** Unless the user requests a dry run, commit and push the
   requested book edits. If they affect the site, verify the Pages deployment and
   check that the new text or behavior is live before reporting publication.
+- **The site is four pages sharing two assets.** `index.html` (front: hero, stats,
+  big picture, demo terminal, field notes, rehearsal deck), `primer.html` (deck +
+  runnable Godbolt runner), `dictionary.html` (deck), and `chapters.html` (chapter
+  cards + in-depth articles). Every page loads `docs/style.css` and `docs/site.js`;
+  all DOM lookups in `site.js` are guarded, so add a feature by checking its element
+  id, never by assuming the element exists. Cross-page links are page hrefs
+  (`chapters.html#chapter-09`), not bare fragments.
 - **Adding a chapter touches six places.** The chapter directory (`CMakeLists.txt`,
   `include/<ns>/<lib>.hpp`, `main.cpp`, `tests/testNN.cpp`, `README.md`), the root
   `CMakeLists.txt` (`add_subdirectory`), the root `README.md` (study-path row and the
-  chapter counts), and the site (`CHAPTERS` array in `docs/index.html`, plus the hero /
-  stats counts and the meta description). The site fetches each chapter README from
-  raw.githubusercontent.com when a chapter is opened, so a pushed README plus a
-  `CHAPTERS` entry is what makes the chapter appear — but the counts ("nine chapters",
-  the CTest total) live in prose and meta tags and must be updated by hand. Build and
-  `ctest` the WHOLE book from the root before pushing, so the new chapter is proven in
-  the same harness as the rest.
+  chapter counts), and the site (`CHAPTERS` array in `docs/site.js`, plus the counts
+  and meta descriptions in `docs/index.html` and `docs/chapters.html`). The site fetches
+  each chapter README from raw.githubusercontent.com when a chapter is opened, so a
+  pushed README plus a `CHAPTERS` entry is what makes the chapter appear — but the
+  counts ("ten chapters", the CTest total) live in prose and meta tags and must be
+  updated by hand. Build and `ctest` the WHOLE book from the root before pushing, so
+  the new chapter is proven in the same harness as the rest.
 
 ## Syntax-gap families (audit checklist)
 
@@ -330,6 +338,26 @@ prevent it** here. Update the existing entry if it already covers the same cause
     ANY change to chapter code, re-diff every fence against the header before
     committing. Extract-and-compile catches compile drift; only a diff catches comment
     drift.
+20. **PowerShell stringified a collection instead of joining it.** The site-split
+    script built each page in a `System.Collections.ArrayList` and wrote it with
+    `[string]::Join("`n", $list)` — in PS 5.1 that wrote the literal text
+    `System.Collections.ArrayList` (29 bytes per "page") instead of the page, while
+    the same function worked for the plain `object[]` used for `style.css`, which hid
+    the bug. Prevention: join through an explicit cast — `[string]::Join("`n",
+    [string[]]@($list))` — and treat "the script reported a line count" as no evidence
+    about the bytes written.
+21. **In `@(…)` literals the comma binds tighter than `-or`/`-and`.**
+    `@("label", $a -or $b)` parses as `(@("label", $a)) -or $b`, so a verification
+    entry collapsed to a bare `$true` and printed a misleading label (`MISS True`)
+    while the real check passed. Prevention: parenthesize boolean expressions inside
+    array literals: `@("label", ($a -or $b))`.
+22. **Generated artifacts were committed without inspection — and amended into an
+    unrelated commit.** Four 29-byte pages were staged, folded into the skill commit
+    by `--amend`, and pushed: the live site served garbage and the log stopped
+    describing what each commit did. Prevention: before any commit, check every
+    generated file's size and first bytes (an HTML page starts with `<!DOCTYPE html>`);
+    keep one logical change per commit so a bad artifact can be reverted without
+    touching adjacent work.
 
 ## Snippets: executable or explicitly dependent
 
