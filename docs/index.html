@@ -4,10 +4,10 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>concepts-in-cpp :: a modern C++ study book</title>
-<meta name="description" content="Nine self-contained, buildable C++20/23/26 chapters — concepts, ranges, coroutines, consteval, expected, lock-free concurrency, a capstone tinydb, RAII, and core C++ internals. Each ships a self-checking demo and a CTest target." />
+<meta name="description" content="Ten self-contained, buildable C++20/23/26 chapters — concepts, ranges, coroutines, consteval, expected, lock-free concurrency, a capstone tinydb, RAII, core C++ internals, and a security tour through the CWE Top 25. Each ships a self-checking demo and a CTest target." />
 <meta name="theme-color" content="#0b0f17" />
 <meta property="og:title" content="concepts-in-cpp" />
-<meta property="og:description" content="A techy, interview-prep study book of modern C++. 8 chapters · /W4 clean · CTest 8/8." />
+<meta property="og:description" content="A techy, interview-prep study book of modern C++. 10 chapters · /W4 clean · CTest 11/11." />
 <meta property="og:type" content="website" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b0f17'/%3E%3Ctext x='16' y='22' font-family='monospace' font-size='16' font-weight='bold' fill='%2322d3ee' text-anchor='middle'%3E%2B%2B%3C/text%3E%3C/svg%3E" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -388,7 +388,7 @@
       <div class="kicker">modern c++ · interview prep · study book</div>
       <h1><span class="grad">concepts</span>-in-<span class="cpp">C<span class="cpp">++</span></span></h1>
       <p class="tagline">
-        Nine self-contained chapters that teach C++20/23/26 <b>deeply</b> —
+        Ten self-contained chapters that teach C++20/23/26 <b>deeply</b> —
         every claim proven <b>at compile time</b> with <b>static_assert</b> and
         <b>at run time</b> with an always-on <b>DEMO_CHECK</b>. No external deps.
         Built, tested, and run on real hardware.
@@ -396,7 +396,7 @@
       <div class="badges">
         <span class="badge"><span class="c">◆</span> C++20 / 23 / 26</span>
         <span class="badge"><span class="g">✓</span> /W4 clean</span>
-        <span class="badge"><span class="g">✓</span> CTest 10/10</span>
+        <span class="badge"><span class="g">✓</span> CTest 11/11</span>
         <span class="badge"><span class="a">▲</span> MSVC 14.44</span>
         <span class="badge"><span class="c">λ</span> header-only</span>
       </div>
@@ -417,9 +417,9 @@
 
 <section class="wrap" id="stats">
   <div class="stats">
-    <div class="stat"><div class="v">9</div><div class="k">chapters</div></div>
-    <div class="stat"><div class="v g">19</div><div class="k">build targets</div></div>
-    <div class="stat"><div class="v g">10/10</div><div class="k">ctest passed</div></div>
+    <div class="stat"><div class="v">10</div><div class="k">chapters</div></div>
+    <div class="stat"><div class="v g">21</div><div class="k">build targets</div></div>
+    <div class="stat"><div class="v g">11/11</div><div class="k">ctest passed</div></div>
     <div class="stat"><div class="v a">0</div><div class="k">warnings (/W4)</div></div>
     <div class="stat"><div class="v">C++26</div><div class="k">/std:c++latest</div></div>
   </div>
@@ -2298,7 +2298,7 @@ int main() {
 <section class="wrap" id="chapters">
   <div class="sec-head">
     <div class="lbl">the curriculum</div>
-    <h2>Nine chapters, taught deeply — eight feature clusters plus the core language itself.</h2>
+    <h2>Ten chapters, taught deeply — eight feature clusters, the core language itself, and a security tour through the CWE Top 25.</h2>
     <p>Each chapter is a standalone project: a motivating README, a header-only
        library, a self-checking demo, and a CTest target. Choose a chapter to read it here.</p>
   </div>
@@ -2588,6 +2588,9 @@ const CHAPTERS = [
    {n:"09",dir:"09-core-cpp",title:"core-cpp",theme:"Core C++: language, object model & STL",
     explain:"The catch-all deep dive into the language itself: construction/destruction order, copy elision vs NRVO, noexcept moves, UB and bit_cast, casts and keywords, layout/alignment/padding, ODR and linking, lambdas and std::function, floating-point traps, STL internals, and exception-safety guarantees - every claim proven by static_assert or a runtime check.",
      learn:["ctor/dtor order","NRVO & elision","move_if_noexcept","bit_cast & UB","layout/padding","ODR & linking","STL internals","exception safety","security & language safety"]},
+   {n:"10",dir:"10-security-cwe",title:"security-cwe",theme:"Security through the CWE Top 25 lens",
+    explain:"MITRE's annual ranking of the weaknesses that actually get exploited, expressed as a dependency-free C++ program: the vulnerable shape of each top-25 CWE next to its modern-C++ mitigation - overflow-safe bounds, ownership instead of dangling pointers, division-checked size math, from_chars validation, injection shapes, closed-registry deserialization, TOCTOU, authorization gates, fail-closed secrets. Attacks are simulated: inert payloads against in-process mocks; nothing executes.",
+    learn:["CWE Top 25 (2023)","overflow-safe bounds","ownership vs CWE-416","from_chars validation","injection shapes","TOCTOU & atomics","fail-closed secrets"]},
 ];
 // ---- render chapters ----------------------------------------------------
 const cardsEl = document.getElementById('cards');

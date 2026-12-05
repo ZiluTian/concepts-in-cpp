@@ -1,6 +1,6 @@
 # concepts-in-cpp
 
-**A study book of modern C++ — nine self-contained chapters, each one an
+**A study book of modern C++ — ten self-contained chapters, each one an
 interview-prep deep dive into a C++20/23/26 feature cluster, built, tested, and
 run on MSVC 14.44 with `/std:c++latest` and `/W4`.**
 
@@ -64,12 +64,16 @@ early — RAII is the discipline underneath all of C++.
 | 07 | [capstone-tinydb](07-capstone-tinydb/) | **Capstone:** `tinydb` | one fixed-shape table exposed through `mdspan`, spans, `generator`, `expected`, and a lock-free import queue — all of the above at once |
 | 08 | [resource-management](08-resource-management/) | RAII & resource management | move-only guards, live counters, exception safety, custom deleters, `unique_ptr`/`shared_ptr`/`weak_ptr`, locks as resources |
 | 09 | [core-cpp](09-core-cpp/) | Core C++: language, object model & STL | ctor/dtor order, copy elision & NRVO, `noexcept` moves, UB & `bit_cast`, casts & keywords, layout/alignment/padding, ODR & linking, lambdas & `std::function`, float traps, STL internals, exception safety |
+| 10 | [security-cwe](10-security-cwe/) | Security through the CWE Top 25 lens | overflow-safe bounds checks, ownership vs dangling pointers, division-checked size math, `from_chars` validation, injection shapes (command/path/SQL/XSS), closed-registry deserialization, TOCTOU, authorization gates, fail-closed secrets |
 
-**Suggested path:** `00 (primer) → 01 → 02 → 03 → 04 → 05 → 06 → 07 (capstone) → 08 → 09`.
+**Suggested path:** `00 (primer) → 01 → 02 → 03 → 04 → 05 → 06 → 07 (capstone) → 08 → 09 → 10`.
 Chapter 09 is the catch-all of language, object-model and STL details
 (construction order, deduction, layout, ODR, STL internals) — read it after the
 feature chapters, or dip into it whenever one of its sections is the gap you
 need to close.
+Chapter 10 reads best last: the CWE Top 25 tour leans on the ownership and
+object-model discipline of 08/09, and its attacks are simulated (inert payloads,
+in-process mocks — nothing executes).
 Short on time? `08` (RAII) and `05` (`expected`) are the two highest-yield
 interview chapters; `06` (memory orders) is the one people most often get
 wrong.
