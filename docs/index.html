@@ -205,6 +205,27 @@
   .pcard code{color:var(--cyan2);background:rgba(34,211,238,.08);padding:1px 6px;border-radius:5px;font-size:12.5px}
   .pcard pre{background:#0a1119;border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin:10px 0;overflow-x:auto}
   .pcard pre code{background:transparent;padding:0;font-size:12px;line-height:1.55;color:#c9d4e0}
+  #example-runner{margin:14px 0;padding:14px;border:1px solid var(--border2);
+    border-radius:12px;background:var(--panel2)}
+  #example-runner summary{cursor:pointer;color:var(--cyan2);font-weight:700}
+  #example-runner .runner-meta{margin:6px 0 12px;color:var(--muted);font-size:12px}
+  #example-runner .runner-layout{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:10px}
+  #example-runner label,#example-runner h5{display:block;color:var(--fg);font-size:13px;font-weight:700}
+  #example-runner textarea,#example-runner pre{display:block;width:100%;min-height:16rem;
+    margin:5px 0 0;padding:10px;border:1px solid var(--border2);border-radius:8px;
+    background:var(--bg);color:var(--fg);font:12px/1.5 var(--mono);overflow:auto}
+  #example-runner textarea{height:16rem;resize:vertical}
+  #example-runner pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:24rem}
+  #example-runner .runner-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+  #example-runner button{padding:8px 14px;border:1px solid var(--border2);border-radius:8px;
+    background:var(--panel);color:var(--fg);font:inherit;cursor:pointer}
+  #example-runner button[type="submit"]{background:var(--cyan);color:var(--bg);font-weight:700}
+  #example-runner button:disabled{opacity:.6;cursor:wait}
+  #example-runner [role="status"]{color:var(--muted);font-size:12px}
+  @media(max-width:680px){
+    #example-runner .runner-layout{grid-template-columns:minmax(0,1fr)}
+    #example-runner pre{min-height:6rem}
+  }
   .pcard pre,.dentry code.sig{overflow-wrap:normal}
   .pcard .cost{margin-top:10px;font-size:12.5px;color:var(--muted);border-left:3px solid var(--amber,#f0b429);padding:4px 0 4px 12px;background:rgba(240,180,41,.05);border-radius:0 6px 6px 0}
   .pcard .cost b{color:#f0b429;font-weight:700}
@@ -224,6 +245,14 @@
   .primer-map a{font-weight:700}
   .primer-map strong{color:var(--fg)}
   .primer-map p:last-child{margin-bottom:0}
+  .primer-map .primer-background{margin:0 0 12px;padding:8px 12px;
+    border:1px solid var(--border2);border-radius:8px}
+  .primer-background summary{cursor:pointer;color:var(--cyan2);font-weight:700}
+  .primer-background[open]>summary{margin-bottom:12px}
+  .primer-map.interview-rehearsal{max-width:760px;margin-inline:auto}
+  .interview-rehearsal>summary{cursor:pointer;color:var(--cyan2);font-weight:700}
+  .interview-rehearsal[open]>summary{margin-bottom:10px}
+  .interview-rehearsal ul{margin:6px 0 0;padding-left:22px}
   .primer-map .mindmap{margin:18px 0}
   .primer-map h4{margin:18px 0 8px;color:var(--fg);font-size:15px}
   .primer-map .mindmap h4{margin-top:0}
@@ -381,24 +410,14 @@
   <div class="sec-head">
     <div class="lbl">the ideas, in plain english</div>
     <h2>A C++ primer before you dive in.</h2>
-    <p>The C++ standard describes what a program means through an abstract machine.
-       Use that model to reason about the program before looking at how a compiler runs it.</p>
+    <p>Start with the language model, then use the cards to test one idea at a time.</p>
   </div>
   <div class="primer-map">
     <h3>The big picture: the C++ abstract machine</h3>
-    <p>C++ inherits much of C's syntax and its close control over data and memory.
-       It adds abstractions such as classes and templates while aiming to keep
-       their cost comparable to a direct implementation of the same work. This
-       is the <strong>zero-overhead principle</strong>, a design goal rather than a
-       claim that every feature is free. One program can combine procedural code
-       (functions and control flow), object-oriented code (classes and virtual
-       interfaces), and generic code (algorithms written for families of types).</p>
-    <p>The <strong>abstract machine</strong> is the standard's model of a C++ program:
-       it describes objects, how expressions are evaluated, and what effects an
-       execution can have. A compiler can choose different instructions, storage,
-       and optimizations as long as the program's observable behavior stays within
-       what the standard permits. This is the <strong>as-if rule</strong>. If the
-       program has undefined behavior, the standard places no requirements on that behavior.</p>
+    <p>The <strong>abstract machine</strong> describes what a C++ program means:
+       its objects, its expressions, and their observable effects. The
+       <strong>as-if rule</strong> lets compilers choose how to run the program
+       as long as those effects stay within what the standard permits.</p>
     <div class="mindmap">
       <h4>Mind map</h4>
       <div class="mindmap-root">C++ abstract machine</div>
@@ -413,6 +432,18 @@
             <span>Control flow · errors · concurrency</span></li>
       </ul>
     </div>
+    <details class="primer-background">
+    <summary>Go deeper: types, memory, execution, and builds</summary>
+    <p>C++ inherits much of C's syntax and its close control over data and memory.
+       It adds abstractions such as classes and templates while aiming to keep
+       their cost comparable to a direct implementation of the same work. This
+       is the <strong>zero-overhead principle</strong>, a design goal rather than a
+       claim that every feature is free. One program can combine procedural code
+       (functions and control flow), object-oriented code (classes and virtual
+       interfaces), and generic code (algorithms written for families of types).
+       If a program has undefined behavior, the standard places no requirements
+       on that behavior.</p>
+
     <h4>Types: what the compiler knows, and what execution can discover</h4>
     <p>C++ is <strong>statically typed</strong>: expression types are determined at
        compile time, even when <code>auto</code> asks the compiler to deduce a type
@@ -541,10 +572,8 @@
        <a href="https://en.wikipedia.org/wiki/C%2B%2B_syntax">C++ syntax</a>,
        <a href="https://en.wikipedia.org/wiki/C%2B%2B#Standard_library">Standard library</a>,
        and <a href="https://en.wikipedia.org/wiki/C%2B%2B#Compatibility">Compatibility</a>.</p>
-    <p>On your first pass, read the walkthrough and example in each card. Come back
-       for the interview follow-ups when you can explain the idea in your own words.
-       Or take the big picture straight into <a href="#chapter-01">Chapter&nbsp;01</a>
-       and return to the primer whenever a term slows you down.</p>
+    </details>
+    <p>Pick a branch above, or go straight to <a href="#chapter-01">Chapter&nbsp;01</a>.</p>
   </div>
   <div class="primer" id="primer-deck">
     <div class="pgroup" id="primer-language">
@@ -560,7 +589,8 @@
         <li><code>std::move(reading)</code> from <code>&lt;utility&gt;</code> is an <b>xvalue</b>: it still identifies <code>reading</code>, but makes it eligible to bind to an rvalue-reference overload. <code>int&amp;&amp; offered</code> binds to the same object.</li>
         <li><b>Lifetime</b> is a separate question: an alias can still be written in your code after the object it refers to has been destroyed, but reading through it is invalid.</li>
       </ol>
-      <pre><code class="language-cpp">#include &lt;utility&gt;  // std::move
+      <pre><code class="language-cpp" id="value-categories-example">#include &lt;iostream&gt; // std::cout writes text to standard output.
+#include &lt;utility&gt;  // std::move
 
 int main() {
     int reading = 42;
@@ -568,8 +598,31 @@ int main() {
     int next = reading + 1;
     int&amp;&amp; offered = std::move(reading);
     same = 50;
+    std::cout &lt;&lt; "next = " &lt;&lt; next &lt;&lt; "\n";
+    std::cout &lt;&lt; "offered = " &lt;&lt; offered &lt;&lt; "\n";
     return next == 43 &amp;&amp; offered == 50 ? 0 : 1;
 }</code></pre>
+      <details id="example-runner" hidden>
+        <summary>Try this example</summary>
+        <p class="runner-meta">GCC 15.2 · C++20 · Clicking Run sends the code to Compiler Explorer to compile and execute.</p>
+        <form>
+          <div class="runner-layout">
+            <div>
+              <label for="runner-source">Editable C++</label>
+              <textarea id="runner-source" spellcheck="false" wrap="off"></textarea>
+            </div>
+            <div>
+              <h5 id="runner-output-title">Program output</h5>
+              <pre aria-labelledby="runner-output-title" role="region" tabindex="0">Click Run to see the output here.</pre>
+            </div>
+          </div>
+          <div class="runner-actions">
+            <button type="submit">▶ Run</button>
+            <button type="reset">Reset code</button>
+            <span role="status"></span>
+          </div>
+        </form>
+      </details>
       <div class="check"><b>Check:</b> why does <code>offered</code> read <code>50</code> while <code>next</code> stays <code>43</code>? → <em><code>offered</code> refers to the original object; <code>next</code> holds the earlier computed result.</em></div>
       <details class="follow-ups">
         <summary>If they follow up...</summary>
@@ -1375,6 +1428,29 @@ int main() {
       </div>
     </div>
   </div>
+  <details class="primer-map interview-rehearsal" id="interview-rehearsal">
+    <summary>Interview rehearsal: C++20, C++23, and C++26</summary>
+    <ol>
+      <li><strong>Pick three or four features from each of C++20, C++23, and C++26.</strong>
+          For each, explain the problem it solves, show a short runnable example,
+          name a cost or trade-off, and say when you would choose something else.
+          Use these as starting points:
+          <ul>
+            <li><strong>C++20:</strong> concepts, ranges, coroutines, <code>std::span</code>.</li>
+            <li><strong>C++23:</strong> <code>std::expected</code>, <code>std::generator</code>,
+                <code>std::mdspan</code>, <code>std::ranges::to</code>.</li>
+            <li><strong>C++26:</strong> <code>std::inplace_vector</code>, <code>std::hive</code>,
+                static reflection. Check feature support on the compiler and standard library you plan to use.</li>
+          </ul>
+      </li>
+      <li><strong>Separate the language feature from the library facility.</strong>
+          What did C++20 coroutines make possible, and what does C++23's
+          <code>std::generator</code> add? When would a direct loop be simpler?</li>
+      <li><strong>Defend one trade-off.</strong> If you say a feature is cheaper,
+          identify what it avoids (a copy, allocation, or runtime dispatch) and what
+          the caller still has to do. How would you verify the claim?</li>
+    </ol>
+  </details>
 </section>
 
 <section class="wrap" id="dict">
@@ -1919,6 +1995,66 @@ function setupDeck(id, name, cardSelector, titleSelector){
 
 setupDeck('primer-deck', 'primer', '.pcard', '.card-title');
 setupDeck('dictionary-deck', 'dictionary', '.dentry', '.dterm');
+
+// ---- runnable primer example -------------------------------------------
+{
+  const runner = document.getElementById('example-runner');
+  const form = runner.querySelector('form');
+  const source = runner.querySelector('textarea');
+  const output = runner.querySelector('pre');
+  const status = runner.querySelector('[role="status"]');
+  const buttons = form.querySelectorAll('button');
+  const prompt = output.textContent;
+  source.defaultValue = document.getElementById('value-categories-example').textContent;
+  runner.hidden = false;
+
+  form.addEventListener('reset', () => {
+    output.textContent = prompt;
+    status.textContent = '';
+  });
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    buttons.forEach(button => { button.disabled = true; });
+    output.textContent = 'Compiling and running…';
+    status.textContent = 'Run in progress';
+    try {
+      const response = await fetch('https://godbolt.org/api/compiler/g152/compile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          source: source.value,
+          options: {
+            userArguments: '-std=c++20 -Wall -Wextra',
+            compilerOptions: { executorRequest: true },
+            filters: { execute: true, color: false },
+          },
+        }),
+        signal: AbortSignal.timeout(25000),
+      });
+      if (!response.ok) throw new Error(`Compiler Explorer returned HTTP ${response.status}.`);
+
+      const result = await response.json();
+      const diagnostics = [
+        ...(result.buildResult?.stdout ?? []),
+        ...(result.buildResult?.stderr ?? []),
+        ...(result.stdout ?? []),
+        ...(result.stderr ?? []),
+      ];
+      output.textContent = diagnostics.map(line => line.text).join('\n') || '(No output)';
+      if (result.timedOut || result.buildResult?.timedOut) {
+        status.textContent = 'Timed out';
+      } else {
+        status.textContent = result.didExecute ? `Exit code: ${result.code}` : 'Compilation failed';
+      }
+    } catch (error) {
+      output.textContent = `Could not run the example. ${error.message}`;
+      status.textContent = 'Runner unavailable';
+    } finally {
+      buttons.forEach(button => { button.disabled = false; });
+    }
+  });
+}
 
 // ---- chapter data -------------------------------------------------------
 const CHAPTERS = [

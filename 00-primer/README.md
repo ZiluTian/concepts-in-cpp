@@ -1,24 +1,13 @@
 # 00 — The C++ Primer
 
-> The C++ standard describes what a program means through an abstract machine.
-> Use that model to reason about the program before looking at how a compiler runs it.
+> Start with the language model, then use the cards to test one idea at a time.
 
 ## The big picture: the C++ abstract machine
 
-C++ inherits much of C's syntax and its close control over data and memory.
-It adds abstractions such as classes and templates while aiming to keep their
-cost comparable to a direct implementation of the same work. This is the
-**zero-overhead principle**, a design goal rather than a claim that every
-feature is free. One program can combine procedural code (functions and
-control flow), object-oriented code (classes and virtual interfaces), and
-generic code (algorithms written for families of types).
-
-The **abstract machine** is the standard's model of a C++ program: it describes
-objects, how expressions are evaluated, and what effects an execution can have.
-A compiler can choose different instructions, storage, and optimizations as long
-as the program's observable behavior stays within what the standard permits.
-This is the **as-if rule**. If the program has undefined behavior, the standard
-places no requirements on that behavior.
+The **abstract machine** describes what a C++ program means: its objects,
+its expressions, and their observable effects. The **as-if rule** lets
+compilers choose how to run the program as long as those effects stay within
+what the standard permits.
 
 ### Mind map
 
@@ -30,6 +19,18 @@ flowchart LR
     CPP --> Library["Standard library<br/>Containers · algorithms · views"]
     CPP --> Execution["Execution and composition<br/>Control flow · errors · concurrency"]
 ```
+
+<details>
+<summary>Go deeper: types, memory, execution, and builds</summary>
+
+C++ inherits much of C's syntax and its close control over data and memory.
+It adds abstractions such as classes and templates while aiming to keep their
+cost comparable to a direct implementation of the same work. This is the
+**zero-overhead principle**, a design goal rather than a claim that every
+feature is free. One program can combine procedural code (functions and
+control flow), object-oriented code (classes and virtual interfaces), and
+generic code (algorithms written for families of types). If a program has
+undefined behavior, the standard places no requirements on that behavior.
 
 #### Types: what the compiler knows, and what execution can discover
 
@@ -166,6 +167,8 @@ Further reading: Wikipedia's [C++: Language](https://en.wikipedia.org/wiki/C%2B%
 [Standard library](https://en.wikipedia.org/wiki/C%2B%2B#Standard_library),
 and [Compatibility](https://en.wikipedia.org/wiki/C%2B%2B#Compatibility).
 
+</details>
+
 ## How to read the primer
 
 On your first pass, read the walkthrough and example in each card. Come back
@@ -202,6 +205,7 @@ When you store a reading, are you naming the number already in memory, computing
 4. **Lifetime** is a separate question: an alias can still be written in your code after the object it refers to has been destroyed, but reading through it is invalid.
 
 ```cpp
+#include <iostream> // std::cout writes text to standard output.
 #include <utility>  // std::move
 
 int main() {
@@ -210,6 +214,8 @@ int main() {
     int next = reading + 1;
     int&& offered = std::move(reading);
     same = 50;
+    std::cout << "next = " << next << "\n";
+    std::cout << "offered = " << offered << "\n";
     return next == 43 && offered == 50 ? 0 : 1;
 }
 ```
@@ -1042,5 +1048,22 @@ int main() {
 - **Q:** does unlocking restore an interrupted update? **A:** no. Cleanup and rollback are separate. If an operation must leave state unchanged on failure, prepare the update first and commit it only when it can succeed.
 
 ---
+
+## Interview rehearsal: C++20, C++23, and C++26
+
+1. **Pick three or four features from each of C++20, C++23, and C++26.**
+   For each, explain the problem it solves, show a short runnable example,
+   name a cost or trade-off, and say when you would choose something else.
+   Use these as starting points:
+   - **C++20:** concepts, ranges, coroutines, `std::span`.
+   - **C++23:** `std::expected`, `std::generator`, `std::mdspan`, `std::ranges::to`.
+   - **C++26:** `std::inplace_vector`, `std::hive`, static reflection.
+     Check feature support on the compiler and standard library you plan to use.
+2. **Separate the language feature from the library facility.** What did
+   C++20 coroutines make possible, and what does C++23's `std::generator`
+   add? When would a direct loop be simpler?
+3. **Defend one trade-off.** If you say a feature is cheaper, identify what
+   it avoids (a copy, allocation, or runtime dispatch) and what the caller
+   still has to do. How would you verify the claim?
 
 *Next: the [dictionary](dictionary.md) — every important standard name and keyword, defined by signature.*

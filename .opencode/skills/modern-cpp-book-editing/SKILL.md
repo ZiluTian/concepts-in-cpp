@@ -17,8 +17,9 @@ that makes the reader reverse-engineer the lesson from `main.cpp`.
   lifetimes; standard library; execution and composition. Make the branches lead to
   the relevant lessons. Keep the diagram and its terminology aligned in Markdown and
   on the site.
-- **Give the overview real technical depth.** Explain what static typing and type
-  deduction do, what runtime dispatch or a checked cast can discover, how classes and
+- **Make technical depth optional in the overview.** Keep the visible opening to
+  a short explanation and the mind map. In the expandable background, explain what
+  static typing and type deduction do, what runtime dispatch or a checked cast can discover, how classes and
   object lifetimes work, and why RAII and reference counting differ from tracing
   garbage collection. Trace preprocessing → translation unit → compilation → linking →
   loading and `main`. Distinguish language guarantees from implementation choices
@@ -156,6 +157,10 @@ that makes the reader reverse-engineer the lesson from `main.cpp`.
   text. For a site change, try Previous and Next from midway down a long card,
   direct number selection, and mind-map links on desktop and a narrow viewport.
   Code may scroll inside its block; the page itself should stay within the viewport.
+- **Make runnable examples observable.** Seed the editor from the displayed snippet
+  and give the program output the reader can connect to the explanation. Send code
+  to the compiler service only when the reader clicks Run. Test the original,
+  an edited run, compiler errors, and reset.
 - **Publish by default.** Unless the user requests a dry run, commit and push the
   requested book edits. If they affect the site, verify the Pages deployment and
   check that the new text or behavior is live before reporting publication.
@@ -245,6 +250,10 @@ prevent it** here. Update the existing entry if it already covers the same cause
     and Quick Start duplicated the chapter index and the README's build instructions.
     Give each section a distinct reader task; keep the chapter list on the site and
     build commands in the root README and each chapter's run instructions.
+11. **Adding depth made the primer opening too long.** Every background topic was
+    expanded inline before the reader reached a card. Keep the map on the first pass
+    and put additional detail in an expandable section so readers can decide when to
+    read it.
 
 ## Snippets: executable or explicitly dependent
 
