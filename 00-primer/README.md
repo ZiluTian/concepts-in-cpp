@@ -203,6 +203,7 @@ When you store a reading, are you naming the number already in memory, computing
 2. `reading + 1` is a **prvalue**: it computes a value used here to initialize a new object, `next`.
 3. `std::move(reading)` from `<utility>` is an **xvalue**: it still identifies `reading`, but makes it eligible to bind to an rvalue-reference overload. `int&& offered` binds to the same object.
 4. **Lifetime** is a separate question: an alias can still be written in your code after the object it refers to has been destroyed, but reading through it is invalid.
+5. **The category belongs to the expression, not the type.** That is why `<type_traits>` has no `std::is_xvalue_reference_v` — or any trait that asks an expression's value category. `std::is_lvalue_reference_v<T>` and `std::is_rvalue_reference_v<T>` answer "is the type `T` a reference of that kind?", not "is this expression an lvalue?". The same type `int&&` covers an xvalue (`std::move(reading)`) and an lvalue (a named `int&&` parameter used by name), and a prvalue often has no reference type at all. The only readers are the language's own: what template deduction does with the argument (the next card) and `decltype` at the call site. [Chapter 11](../11-value-categories/README.md) builds the smallest honest reader for exactly this gap.
 
 ```cpp
 #include <iostream> // std::cout writes text to standard output.
