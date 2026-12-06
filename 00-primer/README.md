@@ -470,7 +470,18 @@ Copying a large collection duplicates its values. Moving can hand off its existi
 4. In a template, `T&&` with deduced `T` is a **forwarding reference**; `std::forward<T>(a)` reproduces `a`'s original value category — that is perfect forwarding.
 
 ```cpp
-#include <utility>  // std::forward preserves lvalue/rvalue binding.
+#include <iostream>     // std::cout writes text to standard output.
+#include <memory>       // std::unique_ptr, std::make_unique
+#include <type_traits>  // std::is_nothrow_move_constructible_v
+#include <utility>      // std::move, std::forward
+
+struct Bag {
+    std::unique_ptr<int> value;                 // step 2: the resource handed off (rule of zero).
+    explicit Bag(int n) : value(std::make_unique<int>(n)) {}
+    Bag(Bag&& other) noexcept                   // step 3: the promise vector relies on.
+        : value(std::move(other.value)) {}      // step 2: storage hands off; source emptied.
+};
+static_assert(std::is_nothrow_move_constructible_v<Bag>);  // step 3: the promise is checkable.
 
 constexpr int select(int&) { return 1; }
 constexpr int select(int&&) { return 2; }
@@ -481,8 +492,16 @@ constexpr int wrap(T&& arg) {              // step 4: T&& with deduced T is a fo
 }
 
 int main() {
+    Bag first{40};
+    Bag second = std::move(first);  // step 1: std::move offers first; the move constructor runs.
+    std::cout << "first.value empty: " << (first.value == nullptr ? "yes" : "no")
+              << ", second.value reads " << *second.value << "\n";
     int value = 42;
-    return wrap(value) == 1 && wrap(42) == 2 ? 0 : 1;
+    const int fromLvalue = wrap(value);
+    const int fromRvalue = wrap(42);
+    std::cout << "wrap(value) = " << fromLvalue << " (lvalue), wrap(42) = " << fromRvalue << " (rvalue)\n";
+    return first.value == nullptr && *second.value == 40
+        && fromLvalue == 1 && fromRvalue == 2 ? 0 : 1;
 }
 ```
 
