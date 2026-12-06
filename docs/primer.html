@@ -734,7 +734,67 @@ int main() {
         <ol class="fus">
           <li><b>Q:</b> can the pointer size tell you the exact cost? <b>A:</b> no. Layout is implementation-dependent, and a virtual call may be devirtualized.</li>
           <li><b>Q:</b> what if a base constructor calls a virtual member on the object under construction? <b>A:</b> it calls the base's override, because the derived part is not constructed yet. A virtual call to a pure virtual function in that situation is UB.</li>
-          <li><b>Q:</b> what are the alternatives? <b>A:</b> CRTP (the next card) picks the implementation at compile time. <code>std::variant</code> holds one of a fixed set of types, and <code>std::visit</code> selects an overload based on the active alternative at runtime.</li>
+          <li><b>Q:</b> what are the alternatives? <b>A:</b> CRTP picks the implementation at compile time. <code>std::variant</code> holds one of a fixed set of types, and <code>std::visit</code> selects an overload based on the active alternative at runtime.</li>
+        </ol>
+      </details>
+    </div>
+    <div class="pcard">
+      <h4 class="card-title">run-time type information (RTTI)</h4>
+      <p>The declared type tells you which operations are available; the dynamic type tells you what the object actually is. RTTI lets you ask that question at run time — <code>typeid</code> to inspect the type, <code>dynamic_cast</code> to convert safely or fail visibly.</p>
+      <ol class="steps">
+        <li><b><code>typeid</code> asks for the type.</b> <code>typeid(expr)</code> yields a <code>const std::type_info&amp;</code>, and <code>==</code> compares types rather than addresses. Applied to a polymorphic glvalue it reports the object's <b>dynamic</b> type, not the expression's static type.</li>
+        <li><b>The dynamic type is what is reported.</b> A <code>Base&amp;</code> bound to a <code>Derived</code> reports <code>Derived</code>; a <code>Base&amp;</code> bound to a plain <code>Base</code> reports <code>Base</code>.</li>
+        <li><b><code>dynamic_cast</code> consults the same information.</b> The pointer form returns <code>nullptr</code> on a mismatch; the reference form throws <code>std::bad_cast</code>, because a reference must bind to something.</li>
+        <li><b>RTTI needs polymorphism.</b> Only a type with at least one virtual function has a dynamic type; for a non-polymorphic type, <code>typeid</code> just names the static type.</li>
+      </ol>
+      <script type="text/plain" class="card-code">#include <iostream>  // std::cout writes text to standard output.
+#include <typeinfo>  // typeid, std::type_info, std::bad_cast
+
+struct Base { virtual ~Base() = default; };  // step 4: a virtual function makes it polymorphic.
+struct Derived : Base {};
+struct Gauge { int value; };                 // step 4: no virtual function — not polymorphic.
+
+int main() {
+    Derived derived;
+    Base plain;
+    Base& maybeDerived = derived;  // step 2: declared Base, actually a Derived.
+    Base& reallyPlain = plain;     // step 2: declared Base, actually a Base.
+
+    const bool derivedIsDerived = (typeid(maybeDerived) == typeid(Derived));  // step 1/2: == compares type_info.
+    const bool plainIsBase = (typeid(reallyPlain) == typeid(Base));           // step 2: a plain Base stays Base.
+
+    Derived* asDerived = dynamic_cast<Derived*>(&maybeDerived);  // step 3: the object is a Derived.
+    Derived* notDerived = dynamic_cast<Derived*>(&plain);        // step 3: the object is a plain Base.
+
+    bool threwBadCast = false;
+    try {
+        dynamic_cast<Derived&>(reallyPlain);  // step 3: reference form on a plain Base.
+    } catch (const std::bad_cast&) {
+        threwBadCast = true;
+    }
+
+    Gauge gauge{};  // step 4: no virtual function, so there is no dynamic type to find.
+    const bool gaugeIsGauge = (typeid(gauge) == typeid(Gauge));  // step 4: typeid names the static type.
+
+    std::cout << "maybeDerived is a Derived: " << derivedIsDerived << "\n";
+    std::cout << "reallyPlain is a Base: " << plainIsBase << "\n";
+    std::cout << "cast a Derived to Derived*: " << (asDerived ? "ok" : "null") << "\n";
+    std::cout << "cast a plain Base to Derived*: " << (notDerived ? "ok" : "null") << "\n";
+    std::cout << "reference cast on a plain Base threw bad_cast: " << threwBadCast << "\n";
+    std::cout << "a Gauge is a Gauge: " << gaugeIsGauge << "\n";
+
+    return derivedIsDerived && plainIsBase && asDerived && !notDerived
+        && threwBadCast && gaugeIsGauge ? 0 : 1;
+}</script>
+      <div class="cost"><b>Cost / pitfall:</b> <code>dynamic_cast</code> is a run-time operation — it consults type information (typically walking the hierarchy), so it is slower than a <code>static_cast</code> you already know is safe. A mismatched pointer cast is not an error either; it quietly returns <code>nullptr</code>.</div>
+      <div class="check"><b>Check:</b> why does a failed <code>dynamic_cast</code> return <code>nullptr</code> in pointer form but throw in reference form? → <em>Both detect the same mismatch. A pointer can represent "no object" with <code>nullptr</code>, but a reference must refer to something, so the only way to signal failure is to throw <code>std::bad_cast</code>.</em></div>
+      <details class="follow-ups">
+        <summary>If they follow up...</summary>
+        <ol class="fus">
+          <li><b>Q:</b> what happens if I <code>dynamic_cast</code> a non-polymorphic type? <b>A:</b> it is a compile error — there is no dynamic type to consult. Add a virtual function, or use <code>static_cast</code> when you already know the type.</li>
+          <li><b>Q:</b> does <code>typeid</code> work on non-polymorphic types? <b>A:</b> yes; it names the static type, since there is no dynamic type to discover.</li>
+          <li><b>Q:</b> is <code>dynamic_cast</code> cheap? <b>A:</b> no — it consults run-time type information. Prefer <code>static_cast</code> when you already know the object's type; reach for <code>dynamic_cast</code> only when the type is genuinely uncertain.</li>
+          <li><b>Q:</b> can <code>dynamic_cast</code> target any type? <b>A:</b> only types related through inheritance from a polymorphic type. Casting to an unrelated type is a compile error.</li>
         </ol>
       </details>
     </div>

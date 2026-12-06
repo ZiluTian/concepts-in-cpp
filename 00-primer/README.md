@@ -712,7 +712,69 @@ int main() {
 
 - **Q:** can the pointer size tell you the exact cost? **A:** no. Layout is implementation-dependent, and a virtual call may be devirtualized.
 - **Q:** what if a base constructor calls a virtual member on the object under construction? **A:** it calls the base's override, because the derived part is not constructed yet. A virtual call to a pure virtual function in that situation is UB.
-- **Q:** what are the alternatives? **A:** CRTP (the next card) picks the implementation at compile time. `std::variant` holds one of a fixed set of types, and `std::visit` selects an overload based on the active alternative at runtime.
+- **Q:** what are the alternatives? **A:** CRTP picks the implementation at compile time. `std::variant` holds one of a fixed set of types, and `std::visit` selects an overload based on the active alternative at runtime.
+
+### run-time type information (RTTI)
+
+The declared type tells you which operations are available; the dynamic type tells you what the object actually is. RTTI lets you ask that question at run time — `typeid` to inspect the type, `dynamic_cast` to convert safely or fail visibly.
+
+1. **`typeid` asks for the type.** `typeid(expr)` yields a `const std::type_info&`, and `==` compares types rather than addresses. Applied to a polymorphic glvalue it reports the object's **dynamic** type, not the expression's static type.
+2. **The dynamic type is what is reported.** A `Base&` bound to a `Derived` reports `Derived`; a `Base&` bound to a plain `Base` reports `Base`.
+3. **`dynamic_cast` consults the same information.** The pointer form returns `nullptr` on a mismatch; the reference form throws `std::bad_cast`, because a reference must bind to something.
+4. **RTTI needs polymorphism.** Only a type with at least one virtual function has a dynamic type; for a non-polymorphic type, `typeid` just names the static type.
+
+```cpp
+#include <iostream>  // std::cout writes text to standard output.
+#include <typeinfo>  // typeid, std::type_info, std::bad_cast
+
+struct Base { virtual ~Base() = default; };  // step 4: a virtual function makes it polymorphic.
+struct Derived : Base {};
+struct Gauge { int value; };                 // step 4: no virtual function — not polymorphic.
+
+int main() {
+    Derived derived;
+    Base plain;
+    Base& maybeDerived = derived;  // step 2: declared Base, actually a Derived.
+    Base& reallyPlain = plain;     // step 2: declared Base, actually a Base.
+
+    const bool derivedIsDerived = (typeid(maybeDerived) == typeid(Derived));  // step 1/2: == compares type_info.
+    const bool plainIsBase = (typeid(reallyPlain) == typeid(Base));           // step 2: a plain Base stays Base.
+
+    Derived* asDerived = dynamic_cast<Derived*>(&maybeDerived);  // step 3: the object is a Derived.
+    Derived* notDerived = dynamic_cast<Derived*>(&plain);        // step 3: the object is a plain Base.
+
+    bool threwBadCast = false;
+    try {
+        dynamic_cast<Derived&>(reallyPlain);  // step 3: reference form on a plain Base.
+    } catch (const std::bad_cast&) {
+        threwBadCast = true;
+    }
+
+    Gauge gauge{};  // step 4: no virtual function, so there is no dynamic type to find.
+    const bool gaugeIsGauge = (typeid(gauge) == typeid(Gauge));  // step 4: typeid names the static type.
+
+    std::cout << "maybeDerived is a Derived: " << derivedIsDerived << "\n";
+    std::cout << "reallyPlain is a Base: " << plainIsBase << "\n";
+    std::cout << "cast a Derived to Derived*: " << (asDerived ? "ok" : "null") << "\n";
+    std::cout << "cast a plain Base to Derived*: " << (notDerived ? "ok" : "null") << "\n";
+    std::cout << "reference cast on a plain Base threw bad_cast: " << threwBadCast << "\n";
+    std::cout << "a Gauge is a Gauge: " << gaugeIsGauge << "\n";
+
+    return derivedIsDerived && plainIsBase && asDerived && !notDerived
+        && threwBadCast && gaugeIsGauge ? 0 : 1;
+}
+```
+
+**Cost / pitfall:** `dynamic_cast` is a run-time operation — it consults type information (typically walking the hierarchy), so it is slower than a `static_cast` you already know is safe. A mismatched pointer cast is not an error either; it quietly returns `nullptr`.
+
+**Check:** why does a failed `dynamic_cast` return `nullptr` in pointer form but throw in reference form? → *Both detect the same mismatch. A pointer can represent "no object" with `nullptr`, but a reference must refer to something, so the only way to signal failure is to throw `std::bad_cast`.*
+
+**If they follow up…**
+
+- **Q:** what happens if I `dynamic_cast` a non-polymorphic type? **A:** it is a compile error — there is no dynamic type to consult. Add a virtual function, or use `static_cast` when you already know the type.
+- **Q:** does `typeid` work on non-polymorphic types? **A:** yes; it names the static type, since there is no dynamic type to discover.
+- **Q:** is `dynamic_cast` cheap? **A:** no — it consults run-time type information. Prefer `static_cast` when you already know the object's type; reach for `dynamic_cast` only when the type is genuinely uncertain.
+- **Q:** can `dynamic_cast` target any type? **A:** only types related through inheritance from a polymorphic type. Casting to an unrelated type is a compile error.
 
 ### CRTP & static polymorphism
 
