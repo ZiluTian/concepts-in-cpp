@@ -635,6 +635,48 @@ int main() {
 - **Q:** why does the optimizer get to assume strict aliasing? **A:** because then it may keep values in registers and skip reloads between accesses — code that violates aliasing breaks that assumption, which is exactly why Debug passes and Release breaks.
 - **Q:** how does `std::bit_cast` differ from a pointer cast? **A:** `bit_cast` produces a separate value; the source and destination types must be trivially copyable and the same size, and the representation must support the result. Casting a pointer doesn't create a new object at its address.
 
+### inspecting an object's bytes
+
+You may read an object through only a few of its types, but the type-access rule names a standing exception: `char`, `signed char`, `unsigned char`, and `std::byte` lvalues may access any object's representation, so you can inspect a value's bytes without turning it into another number.
+
+1. **The rule and its exception.** Reading a `double` through a `float*` is undefined behavior, but the same rule lets `char`, `signed char`, `unsigned char`, and `std::byte` lvalues access any object's representation.
+2. **The idiom.** `std::memcpy` copies the value's bytes into an `unsigned char` array and you inspect the bytes; no numeric conversion happens, so nothing is violated.
+3. **Proof it is faithful.** Copying the bytes back with `memcpy` leaves the value unchanged — you moved the representation, never reinterpreted the number.
+
+```cpp
+#include <cstring>    // std::memcpy moves bytes between objects.
+#include <iomanip>    // std::hex, std::setw, std::setfill format the byte dump.
+#include <iostream>   // std::cout writes text to standard output.
+
+int main() {
+    double d = 1.0;                          // the value whose representation we inspect.
+    unsigned char bytes[sizeof d] = {};
+    std::memcpy(bytes, &d, sizeof d);        // step 1/2: unsigned char may access any representation; memcpy is the idiom.
+
+    std::cout << std::hex << std::setfill('0');
+    for (unsigned char b : bytes)            // step 2: inspect each byte, not a number.
+        std::cout << "0x" << std::setw(2) << static_cast<int>(b) << ' ';
+    std::cout << std::dec << "\n";
+
+    double restored = 0.0;                   // step 3: copy the bytes back ...
+    std::memcpy(&restored, bytes, sizeof restored);
+    const bool faithful = (restored == 1.0); // step 3: ... and the value survives untouched.
+    std::cout << "round trip reads 1.0: " << faithful << "\n";
+    return faithful ? 0 : 1;
+}
+```
+
+**Cost / pitfall:** the exception is narrow — only the char family and `std::byte` may access another object's bytes. Reading through any other mismatched pointer type is UB, and the optimizer may assume it never happens (Debug passes, Release breaks).
+
+**Check:** why is copying into `unsigned char` allowed where reading through a `float*` is not? → *The type-access rule explicitly permits `char`, `signed char`, `unsigned char`, and `std::byte` to access any object's representation; a `float*` read changes the pointer's type without changing the object, which the rule forbids.*
+
+**If they follow up…**
+
+- **Q:** why `unsigned char` rather than plain `char` for the dump? **A:** `char` may be signed, so a byte like `0xf0` widens to `-16` when printed; `unsigned char` keeps it `240`. `std::byte` works too, but printing needs `std::to_integer<int>`.
+- **Q:** is the byte order guaranteed? **A:** no. The order of bytes within an object's representation is implementation-defined — little-endian puts the least-significant byte first — and only the set of bytes is fixed.
+- **Q:** can I read the bytes in place without copying? **A:** yes; the same exception allows reading through an `unsigned char*` or `char*` lvalue, e.g. `reinterpret_cast<const unsigned char*>(&d)[i]`. `memcpy` is just the clearer, more portable idiom.
+- **Q:** does this work for every type? **A:** `memcpy` copies the representation of any trivially copyable type; types with padding have indeterminate padding bytes, and non-trivially-copyable types must not be inspected this way.
+
 ### virtual functions & the vtable
 
 If a drawing tool holds a reference to a generic shape, `sides()` should still give `3` for a triangle. The reference type tells you which operations are available; the actual shape decides which implementation runs.

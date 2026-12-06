@@ -664,6 +664,46 @@ int main() {
       </details>
     </div>
     <div class="pcard">
+      <h4 class="card-title">inspecting an object's bytes</h4>
+      <p>You may read an object through only a few of its types, but the type-access rule names a standing exception: <code>char</code>, <code>signed char</code>, <code>unsigned char</code>, and <code>std::byte</code> lvalues may access any object's representation, so you can inspect a value's bytes without turning it into another number.</p>
+      <ol class="steps">
+        <li><b>The rule and its exception.</b> Reading a <code>double</code> through a <code>float*</code> is undefined behavior, but the same rule lets <code>char</code>, <code>signed char</code>, <code>unsigned char</code>, and <code>std::byte</code> lvalues access any object's representation.</li>
+        <li><b>The idiom.</b> <code>std::memcpy</code> copies the value's bytes into an <code>unsigned char</code> array and you inspect the bytes; no numeric conversion happens, so nothing is violated.</li>
+        <li><b>Proof it is faithful.</b> Copying the bytes back with <code>memcpy</code> leaves the value unchanged — you moved the representation, never reinterpreted the number.</li>
+      </ol>
+      <script type="text/plain" class="card-code">#include <cstring>    // std::memcpy moves bytes between objects.
+#include <iomanip>    // std::hex, std::setw, std::setfill format the byte dump.
+#include <iostream>   // std::cout writes text to standard output.
+
+int main() {
+    double d = 1.0;                          // the value whose representation we inspect.
+    unsigned char bytes[sizeof d] = {};
+    std::memcpy(bytes, &d, sizeof d);        // step 1/2: unsigned char may access any representation; memcpy is the idiom.
+
+    std::cout << std::hex << std::setfill('0');
+    for (unsigned char b : bytes)            // step 2: inspect each byte, not a number.
+        std::cout << "0x" << std::setw(2) << static_cast<int>(b) << ' ';
+    std::cout << std::dec << "\n";
+
+    double restored = 0.0;                   // step 3: copy the bytes back ...
+    std::memcpy(&restored, bytes, sizeof restored);
+    const bool faithful = (restored == 1.0); // step 3: ... and the value survives untouched.
+    std::cout << "round trip reads 1.0: " << faithful << "\n";
+    return faithful ? 0 : 1;
+}</script>
+      <div class="cost"><b>Cost / pitfall:</b> the exception is narrow — only the char family and <code>std::byte</code> may access another object's bytes. Reading through any other mismatched pointer type is UB, and the optimizer may assume it never happens (Debug passes, Release breaks).</div>
+      <div class="check"><b>Check:</b> why is copying into <code>unsigned char</code> allowed where reading through a <code>float*</code> is not? → <em>The type-access rule explicitly permits <code>char</code>, <code>signed char</code>, <code>unsigned char</code>, and <code>std::byte</code> to access any object's representation; a <code>float*</code> read changes the pointer's type without changing the object, which the rule forbids.</em></div>
+      <details class="follow-ups">
+        <summary>If they follow up...</summary>
+        <ol class="fus">
+          <li><b>Q:</b> why <code>unsigned char</code> rather than plain <code>char</code> for the dump? <b>A:</b> <code>char</code> may be signed, so a byte like <code>0xf0</code> widens to <code>-16</code> when printed; <code>unsigned char</code> keeps it <code>240</code>. <code>std::byte</code> works too, but printing needs <code>std::to_integer&lt;int&gt;</code>.</li>
+          <li><b>Q:</b> is the byte order guaranteed? <b>A:</b> no. The order of bytes within an object's representation is implementation-defined — little-endian puts the least-significant byte first — and only the set of bytes is fixed.</li>
+          <li><b>Q:</b> can I read the bytes in place without copying? <b>A:</b> yes; the same exception allows reading through an <code>unsigned char*</code> or <code>char*</code> lvalue, e.g. <code>reinterpret_cast&lt;const unsigned char*&gt;(&amp;d)[i]</code>. <code>memcpy</code> is just the clearer, more portable idiom.</li>
+          <li><b>Q:</b> does this work for every type? <b>A:</b> <code>memcpy</code> copies the representation of any trivially copyable type; types with padding have indeterminate padding bytes, and non-trivially-copyable types must not be inspected this way.</li>
+        </ol>
+      </details>
+    </div>
+    <div class="pcard">
       <h4 class="card-title">virtual functions &amp; the vtable</h4>
       <p>If a drawing tool holds a reference to a generic shape, <code>sides()</code> should still give <code>3</code> for a triangle. The reference type tells you which operations are available; the actual shape decides which implementation runs.</p>
       <ol class="steps">
