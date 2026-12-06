@@ -236,6 +236,7 @@ In `auto p = make();`, `make` is an ordinary function defined below. It returns 
 2. `auto& edit = p` deduces `int&`, an alias that can change `p`. `const auto& inspect = p` deduces `const int&`, a read-only way to access the same integer.
 3. In `takes_lvalue(T&&)`, `T` is deduced from the argument. This is a **forwarding reference**: an lvalue `int` deduces `T` as `int&`; the two reference markers collapse to `int&`. An integer literal deduces `T` as `int`, so the parameter is `int&&`.
 4. The mirror-image `takes_rvalue(T&&)` is where a first attempt fails. `std::move(p)` is an rvalue, yet the forwarding reference still deduces `T` as the plain `int` — the rvalue-ness is recorded in the parameter type after collapsing (`int&&`), not in `T`. So `std::is_rvalue_reference_v<T>` asks "is `T` itself of the form `X&&`?"; for `T = int` the answer is `false`, and `static_assert(takes_rvalue(std::move(p)))` fails to compile. The fix reads the collapsed parameter: `std::is_rvalue_reference_v<T&&>` is `true` exactly when the argument was an rvalue. `takes_lvalue` works only by coincidence — an lvalue's lvalue-ness *is* recorded in `T` (`int&`) — and no matching coincidence exists for rvalues.
+5. `static_assert` asks a different question than the predicate: it demands a **constant expression**. `edit + 1` is genuinely a prvalue and `takes_rvalue` answers `true`, but `+` must read `edit`'s value, and `edit` aliases `p`, which the non-constexpr `make()` initialized — so that value exists only at run time, and reading it inside a constant expression is ill-formed. `static_assert(takes_rvalue(edit + 1))` will not compile. The contrast is the lesson: `std::move(p)` and bare `p` static_assert fine because they only bind or re-cast the value category and never read `p`'s value. An expression carrying a run-time value can only be checked at run time — `if (!takes_rvalue(edit + 1)) return 1;` — or over a `constexpr` subject.
 
 ```cpp
 #include <type_traits>  // std::is_lvalue_reference_v<T> tests whether T is T1&.
@@ -262,6 +263,7 @@ int main() {
     static_assert(takes_lvalue(p));            // step 3: an lvalue deduces T as int&.
     static_assert(takes_rvalue(std::move(p))); // step 4: an rvalue deduces T as int; T&& is int&&.
     static_assert(!takes_lvalue(42));          // step 3: a literal deduces T as int (int&&).
+    if (!takes_rvalue(edit + 1)) return 1;     // step 5: edit + 1 is an rvalue; checked at run time, not by static_assert.
     return copy == 42 && inspect == 50 ? 0 : 1;
 }
 ```
