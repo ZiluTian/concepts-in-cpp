@@ -400,6 +400,19 @@ prevent it** here. Update the existing entry if it already covers the same cause
     macro arguments. Prevention: wrap the whole condition in an extra paren pair —
     `DEMO_CHECK((std::is_same_v<A, B>))` — whenever it contains a template argument
     list or any top-level comma.
+28. **A fence must demonstrate every step the card's prose teaches.** The keywords
+    card listed seven keywords but its fence proved only three; the move-semantics
+    card explained `std::move`, the transfer, and the `noexcept` promise, but its
+    fence showed only perfect forwarding. Reader feedback flagged both. Prevention:
+    after writing the numbered steps, mark the fence line that proves each step and
+    verify every step number appears in the fence.
+29. **An exit-code-only proof is invisible to the reader.** The runner shows the exit
+    code in a status line, not the output console, so a fence ending in
+    `return ... ? 0 : 1` looks unchanged when the reader mutates it ("(No output)"
+    either way). Reported on the rule-of-five card; the audit found 24 of 25 primer
+    fences return-only. Prevention: every fence prints the observable result its
+    return check asserts; static_assert-only proofs also print the instantiated
+    value.
 
 ## Snippets: executable or explicitly dependent
 
