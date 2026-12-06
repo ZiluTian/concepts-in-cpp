@@ -196,6 +196,9 @@ const CHAPTERS = [
   {n:"10",dir:"10-security-cwe",title:"security-cwe",theme:"Security through the CWE Top 25 lens",
    explain:"MITRE's annual ranking of the weaknesses that actually get exploited, expressed as a dependency-free C++ program: the vulnerable shape of each top-25 CWE next to its modern-C++ mitigation - overflow-safe bounds, ownership instead of dangling pointers, division-checked size math, from_chars validation, injection shapes, closed-registry deserialization, TOCTOU, authorization gates, fail-closed secrets. Attacks are simulated: inert payloads against in-process mocks; nothing executes.",
    learn:["CWE Top 25 (2023)","overflow-safe bounds","ownership vs CWE-416","from_chars validation","injection shapes","TOCTOU & atomics","fail-closed secrets"]},
+  {n:"11",dir:"11-value-categories",title:"value-categories",theme:"Value categories: the smallest honest probe",
+   explain:"A value category is a property of an expression, not a type, so <type_traits> has no query for it: this chapter builds the smallest honest reader - forwarding-reference deduction plus decltype at the call site - and proves every claim twice, with static_assert in the header and always-active run-time checks in the demo and the test.",
+   learn:["lvalue / rvalue / xvalue","forwarding references","decltype((x))","dispatch(T&) / dispatch(T&&)","consteval & the constant-expression boundary"]},
  ];
 
 // ---- render chapters ----------------------------------------------------
@@ -291,10 +294,10 @@ const BOOT = [
   {o:true,  t:"01-concepts-geometry   02-ranges-stream      03-coroutines-scheduler"},
   {o:true,  t:"04-consteval-dsl       05-expected-strong-types"},
   {o:true,  t:"06-concurrency-lockfree  07-capstone-tinydb    08-resource-management"},
-  {o:true,  t:"09-core-cpp            10-security-cwe"},
+  {o:true,  t:"09-core-cpp            10-security-cwe      11-value-categories"},
   {p:true,  t:"cmake --build build --config Release && ctest"},
-  {o:true,  t:"[build] 21/21 targets · 0 errors · 0 warnings", cls:"out"},
-  {o:true,  t:"100% tests passed out of 11", cls:"ok"},
+  {o:true,  t:"[build] 23/23 targets · 0 errors · 0 warnings", cls:"out"},
+  {o:true,  t:"100% tests passed out of 12", cls:"ok"},
   {p:true,  t:".\\build\\08-resource-management\\Release\\demo08.exe"},
   {o:true,  t:"demo08: all in-demo checks passed", cls:"ok"},
   {p:true,  t:"_", cursor:true},
