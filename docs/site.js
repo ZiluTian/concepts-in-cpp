@@ -100,6 +100,40 @@ const primerRunner = (() => {
     status.textContent = '';
   });
 
+  // Tab inserts one indent level instead of moving focus out of the editor.
+  // The examples use four spaces per level, so Tab inserts four spaces and
+  // Shift+Tab removes up to four leading spaces from each selected line.
+  source.addEventListener('keydown', event => {
+    if(event.key !== 'Tab' || event.ctrlKey || event.altKey || event.metaKey) return;
+    event.preventDefault();
+    const value = source.value;
+    const start = source.selectionStart;
+    const end = source.selectionEnd;
+    if(event.shiftKey){ // outdent: strip up to four leading spaces per line
+      const lineStarts = [value.lastIndexOf('\n', start - 1) + 1];
+      for(let i = start; i + 1 < end; i++){
+        if(value[i] === '\n') lineStarts.push(i + 1);
+      }
+      let beforeStart = 0;
+      let beforeEnd = 0;
+      let text = '';
+      let last = 0;
+      for(const at of lineStarts){
+        let n = 0;
+        while(n < 4 && value[at + n] === ' ') n++;
+        text += value.slice(last, at); // unchanged text before this line's indent
+        last = at + n;                 // skip the removed leading spaces
+        beforeStart += Math.min(n, Math.max(0, start - at));
+        beforeEnd += Math.min(n, Math.max(0, end - at));
+      }
+      source.value = text + value.slice(last);
+      source.selectionStart = start - beforeStart;
+      source.selectionEnd = end - beforeEnd;
+      return;
+    }
+    source.setRangeText('    ', start, end, 'end');
+  });
+
   form.addEventListener('submit', async event => {
     event.preventDefault();
     buttons.forEach(button => { button.disabled = true; });
