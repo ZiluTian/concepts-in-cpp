@@ -240,6 +240,7 @@ In `auto p = make();`, `make` is an ordinary function defined below. It returns 
 5. `static_assert` asks a different question than the predicate: it demands a **constant expression**. `edit + 1` is genuinely a prvalue and `takes_rvalue` answers `true`, but `+` must read `edit`'s value, and `edit` aliases `p`, which the non-constexpr `make()` initialized — so that value exists only at run time, and reading it inside a constant expression is ill-formed. `static_assert(takes_rvalue(edit + 1))` will not compile. The contrast is the lesson: `std::move(p)` and bare `p` static_assert fine because they only bind or re-cast the value category and never read `p`'s value. An expression carrying a run-time value can only be checked at run time — `if (!takes_rvalue(edit + 1)) return 1;` — or over a `constexpr` subject.
 
 ```cpp
+#include <iostream>     // std::cout writes text to standard output.
 #include <type_traits>  // std::is_lvalue_reference_v<T> tests whether T is T1&.
 #include <utility>      // std::move names an existing object as an xvalue.
 
@@ -265,6 +266,7 @@ int main() {
     static_assert(takes_rvalue(std::move(p))); // step 4: an rvalue deduces T as int; T&& is int&&.
     static_assert(!takes_lvalue(42));          // step 3: a literal deduces T as int (int&&).
     if (!takes_rvalue(edit + 1)) return 1;     // step 5: edit + 1 is an rvalue; checked at run time, not by static_assert.
+    std::cout << "copy = " << copy << ", p = " << p << ", inspect = " << inspect << "\n";
     return copy == 42 && inspect == 50 ? 0 : 1;
 }
 ```
@@ -287,6 +289,8 @@ Turning `3.99` into `3` and checking whether a base pointer actually points to a
 4. **`const_cast<T>(v)`** can remove `const` from a pointer or reference. In the example, `view` refers to the non-const `value`, so the write is legal. Writing to an object that was actually declared `const` is UB.
 
 ```cpp
+#include <iostream>  // std::cout writes text to standard output.
+
 struct Base { virtual ~Base() = default; };  // polymorphic: it has a virtual function.
 struct Derived : Base {};
 
@@ -303,6 +307,8 @@ int main() {
     int value = 1;
     const int& view = value;
     const_cast<int&>(view) = 2;  // step 4: remove const; legal because value isn't const.
+    std::cout << "static_cast(3.99) = " << n << ", const_cast wrote value = " << value << "\n";
+    std::cout << "is_derived(plain) = " << (is_derived(plain) ? "yes" : "no") << "\n";
     return dynamic_cast<Derived*>(base) == &object &&
            !is_derived(plain) && value == 2 ? 0 : 1;
 }
@@ -331,6 +337,8 @@ None of these keywords is decoration or an optimization hint — each one change
 7. **`noexcept`** — a promise or a question, by syntax: as a specifier it declares that exceptions cannot escape the function — if one escapes, C++ calls `std::terminate()` (declared in `<exception>`); as an operator, `noexcept(f())` checks whether a call is potentially throwing without running it.
 
 ```cpp
+#include <iostream>  // std::cout writes text to standard output.
+
 struct Base { virtual int draw() const { return 0; } };
 struct Circle final : Base {                  // step 6: final seals further derivation.
     int draw() const override { return 1; }   // step 6: override verifies the base virtual.
@@ -369,6 +377,8 @@ int main() {
     const Base& base = circle;
     int id = nextId();                // step 2: first call initializes id to 0, returns 1.
     int second = nextId();            // step 2: the same entity persists — returns 2.
+    std::cout << "nextId() gave " << id << " then " << second << "\n";
+    std::cout << "Counter::made = " << Counter::made << ", clamp(seen) = " << clamp(seen) << "\n";
     return clamp(seen) == 1 && counter.read() == 2 && counter.hits == 1
         && base.draw() == 1 && id == 1 && second == 2
         && Counter::made == 1 && safe() == 42 ? 0 : 1;
@@ -396,13 +406,15 @@ The five traps interviewers fire, each with its mechanism — and the card that 
 5. **Iterator invalidation** — `push_back` may reallocate; every iterator and reference into the old buffer dangles. See [algorithms over loops](#algorithms-over-loops).
 
 ```cpp
-#include <vector>  // std::vector is a resizable contiguous array.
+#include <iostream>  // std::cout writes text to standard output.
+#include <vector>    // std::vector is a resizable contiguous array.
 
 int main() {
     int x{};                   // trap 1: value-initialize instead of reading garbage.
     std::vector<int> values{1, 2};
     values.push_back(3);          // trap 5: append BEFORE taking an iterator — the safe order.
     auto first = values.begin();  // trap 5: taken after the append; it sees the current buffer.
+    std::cout << "x{} = " << x << ", *first = " << *first << "\n";
     return x == 0 && *first == 1 ? 0 : 1;
 }
 ```
@@ -522,6 +534,8 @@ Suppose a helper can read any object with a `get<int>()` method and then add an 
 3. **At instantiation:** `read(Reading{})` supplies `T = Reading`. The compiler can now find and check `Reading::get<int>()`.
 
 ```cpp
+#include <iostream>  // std::cout writes text to standard output.
+
 constexpr int offset() { return 2; }  // step 1: found at definition; not dependent on T.
 
 struct Reading {
@@ -536,6 +550,8 @@ constexpr int read(const T& source) {
 
 int main() {
     static_assert(read(Reading{}) == 42);  // step 3: instantiation checks Reading::get<int>.
+    std::cout << "read(Reading{}) = " << read(Reading{}) << "\n";
+    return read(Reading{}) == 42 ? 0 : 1;
 }
 ```
 
@@ -555,6 +571,8 @@ Say the initial threshold is known at build time, but the program can tune it la
 3. `constinit` requires **static initialization** for a variable with static or thread storage duration, so it doesn't have to wait for dynamic initialization. It doesn't make the variable `const`.
 
 ```cpp
+#include <iostream>  // std::cout writes text to standard output.
+
 constexpr int twice(int n) { return 2 * n; }  // step 1: usable at compile time and at runtime.
 consteval int reading_limit(int n) { return twice(n); }  // step 2: immediate function.
 constinit int threshold = reading_limit(21);  // step 3: static initialization, not const.
@@ -562,6 +580,7 @@ constinit int threshold = reading_limit(21);  // step 3: static initialization, 
 int main(int argc, char**) {
     static_assert(twice(21) == 42);
     ++threshold;  // step 3: allowed; constinit only constrains initialization.
+    std::cout << "threshold after ++ = " << threshold << ", twice(argc) = " << twice(argc) << "\n";
     return threshold == 43 && twice(argc) >= 2 ? 0 : 1;
 }
 ```
@@ -589,8 +608,10 @@ A pointer can still contain an address even when there is nothing safe to read t
 3. `std::bit_cast<To>(value)` from `<bit>` makes a separate value from a representation, with size and type requirements. The example turns an `unsigned char` containing `42` into a `std::byte`, without reading the original object through a different pointer type.
 
 ```cpp
-#include <bit>      // std::bit_cast copies the representation into a new value.
-#include <cstddef>  // std::byte represents a byte without integer arithmetic.
+#include <bit>       // std::bit_cast copies the representation into a new value.
+#include <cstddef>   // std::byte represents a byte without integer arithmetic.
+#include <iostream>  // std::cout writes text to standard output.
+#include <utility>   // std::to_integer reads std::byte back as an int.
 
 int main() {
     double d = 1.0;
@@ -598,6 +619,7 @@ int main() {
     double* pointer = &d;  // step 1: storage + lifetime; read it as its own type.
     constexpr auto byte = std::bit_cast<std::byte>(static_cast<unsigned char>(42));  // step 3.
     static_assert(byte == std::byte{42});
+    std::cout << "*pointer = " << *pointer << ", byte reads as " << std::to_integer<int>(byte) << "\n";
     return *pointer == 1.0 ? 0 : 1;
 }
 ```
@@ -622,6 +644,8 @@ If a drawing tool holds a reference to a generic shape, `sides()` should still g
 3. For ordinary `delete` through a base pointer that points to a derived object, the base needs a **virtual destructor**. Otherwise the behavior is undefined.
 
 ```cpp
+#include <iostream>  // std::cout writes text to standard output.
+
 struct Base {
     virtual ~Base() = default;  // step 3: virtual destructor for delete through a base.
     virtual int sides() const { return 0; }
@@ -633,6 +657,7 @@ struct Triangle : Base {
 int main() {
     Triangle triangle;
     const Base& shape = triangle;  // step 1: declared Base, dynamic type Triangle.
+    std::cout << "shape.sides() = " << shape.sides() << "\n";
     return shape.sides() == 3 ? 0 : 1;  // step 2: dispatch via the vtable picks Triangle::sides.
 }
 ```
@@ -656,6 +681,8 @@ You want several types to share a `show()` operation, but each type supplies its
 3. `show()` calls that object's `reading()` directly. The compiler chooses the member using the template argument; no virtual dispatch is needed for this call.
 
 ```cpp
+#include <iostream>  // std::cout writes text to standard output.
+
 template<class Derived>
 struct Display {
     constexpr int show() const {
@@ -669,6 +696,8 @@ struct Sensor : Display<Sensor> {  // step 1: CRTP — the base takes the derive
 
 int main() {
     static_assert(Sensor{}.show() == 42);
+    std::cout << "Sensor{}.show() = " << Sensor{}.show() << "\n";
+    return Sensor{}.show() == 42 ? 0 : 1;
 }
 ```
 
@@ -688,8 +717,9 @@ One source measures a reading; another returns a fallback value. They may be dif
 3. `std::any` from `<any>` takes the idea in a different direction: it can store a copyable value, but you need `std::any_cast<T>` to recover the value as its actual stored type.
 
 ```cpp
-#include <any>         // std::any, std::any_cast
-#include <functional>  // std::function
+#include <any>          // std::any, std::any_cast
+#include <functional>   // std::function
+#include <iostream>     // std::cout writes text to standard output.
 
 int fallback() { return 40; }
 
@@ -699,6 +729,8 @@ int main() {
     std::any saved = read();
     read = fallback;  // step 1/2: same signature, different target.
     const int* first = std::any_cast<int>(&saved);  // step 3: recover the stored type.
+    std::cout << "any_cast<int> recovered " << (first ? *first : -1)
+              << ", reassigned read() = " << read() << "\n";
     return first && *first == 42 && read() == 40 ? 0 : 1;
 }
 ```
@@ -726,6 +758,7 @@ Do you ask for the third reading, for yesterday's reading by ID, or for all read
 3. `std::unordered_map<int, int>` from `<unordered_map>` also looks up a key, using its hash to choose a bucket. Lookup is O(1) on average but can be O(n) if many keys collide; iteration has no sorted order.
 
 ```cpp
+#include <iostream>
 #include <map>
 #include <unordered_map>
 #include <vector>
@@ -734,6 +767,9 @@ int main() {
     const std::vector<int> readings{42, 39};  // step 1: contiguous, O(1) indexing.
     const std::map<int, int> sorted{{7, 42}, {3, 39}};  // step 2: key order, O(log n).
     const std::unordered_map<int, int> by_id{{7, 42}, {3, 39}};  // step 3: hash, O(1), no order.
+    std::cout << "readings[0] = " << readings[0] << "\n";
+    std::cout << "map first key = " << sorted.begin()->first
+              << ", by_id.at(7) = " << by_id.at(7) << "\n";
     return readings[0] == 42 && sorted.begin()->first == 3
         && by_id.at(7) == 42 ? 0 : 1;
 }
@@ -757,15 +793,18 @@ Before passing a pointer around, decide who is responsible for deleting its obje
 3. A `std::weak_ptr<T>` is an observer. `lock()` tries to acquire a shared owner: it succeeds while the object still has an owner and returns an empty pointer once ownership expires.
 
 ```cpp
-#include <memory>   // make_unique, shared_ptr, weak_ptr
-#include <utility>  // std::move lets the shared_ptr constructor take ownership.
+#include <iostream>  // std::cout writes text to standard output.
+#include <memory>    // make_unique, shared_ptr, weak_ptr
+#include <utility>   // std::move lets the shared_ptr constructor take ownership.
 
 int main() {
     auto only = std::make_unique<int>(42);         // step 1: a single owner.
     std::shared_ptr<int> owner = std::move(only);  // step 2: shared ownership via a control block.
     std::weak_ptr<int> watch = owner;              // step 3: observer, no ownership.
     const bool could_read = watch.lock() == owner; // step 3: lock acquires a shared owner.
+    std::cout << "lock() while owned: " << (could_read ? "shared owner" : "empty") << "\n";
     owner.reset();
+    std::cout << "lock() after reset: " << (watch.lock() ? "shared owner" : "empty") << "\n";
     return !only && could_read && !watch.lock() ? 0 : 1;
 }
 ```
@@ -802,6 +841,7 @@ Two sensors report `42`. You want readings sorted by value, but tied reports sho
 ```cpp
 #include <algorithm>  // std::stable_sort
 #include <array>      // std::array<T, N>, a fixed-size sequence
+#include <iostream>   // std::cout writes text to standard output.
 
 struct Reading { int value; char sensor; };
 
@@ -810,6 +850,7 @@ int main() {
     std::stable_sort(data.begin(), data.end(), [](Reading left, Reading right) {
         return left.value < right.value;  // step 2: true when left precedes right.
     });  // step 3: stable keeps equal values in arrival order.
+    std::cout << "sorted sensors: " << data[0].sensor << data[1].sensor << data[2].sensor << "\n";
     return data[0].sensor == 'C' && data[1].sensor == 'B'
         && data[2].sensor == 'A' ? 0 : 1;
 }
@@ -831,6 +872,7 @@ If a function only needs to examine a few readings, copying the collection is un
 3. Copying either view copies its description, not the data. The owner still decides the storage lifetime, so resizing an owning vector can invalidate a span into it.
 
 ```cpp
+#include <iostream>
 #include <span>
 #include <string_view>
 
@@ -839,6 +881,7 @@ int main() {
     int readings[] = {39, 42};
     const std::span<const int> window{readings};  // step 2: read-only window over storage.
     readings[0] = 41;  // step 3: the owner can still change the data.
+    std::cout << "field.size() = " << field.size() << ", window[0] = " << window[0] << "\n";
     return field.size() == 7 && window[0] == 41 ? 0 : 1;
 }
 ```
@@ -866,6 +909,8 @@ A generic `sum` should accept values you can add. Without a constraint, the comp
 3. `template<Addable T>` applies that test while choosing a function. If the test fails, that overload is not a candidate.
 
 ```cpp
+#include <iostream>  // std::cout writes text to standard output.
+
 template<class T>
 concept Addable = requires(T a, T b) { a + b; };  // step 1/2: names the compile-time test.
 
@@ -877,6 +922,8 @@ struct ReadingId { int value; };
 int main() {
     static_assert(Addable<int> && !Addable<ReadingId>);
     static_assert(sum(40, 2) == 42);
+    std::cout << "sum(40, 2) = " << sum(40, 2) << "\n";
+    return sum(40, 2) == 42 ? 0 : 1;
 }
 ```
 
@@ -897,13 +944,15 @@ To report readings above 40, you could build a second collection of matches. A r
 3. `std::ranges::to<std::vector>()` is a C++23 way to collect the view into an owning container when you do want to keep the results.
 
 ```cpp
-#include <ranges>  // std::views::filter
+#include <iostream>  // std::cout writes text to standard output.
+#include <ranges>    // std::views::filter
 
 int main() {
     const int readings[]{39, 42, 40, 45};  // step 1: the source range.
     auto hot = readings | std::views::filter([](int n) { return n > 40; });  // step 2: lazy filter.
     int total = 0;
     for (int value : hot) total += value;  // step 2: finds matches while traversing.
+    std::cout << "sum of filtered readings = " << total << "\n";
     return total == 87 ? 0 : 1;
 }
 ```
@@ -925,6 +974,7 @@ A caller wants one reading now and might ask for more later. A coroutine can pau
 
 ```cpp
 #include <generator>
+#include <iostream>  // std::cout writes text to standard output.
 
 std::generator<int> readings() {
     int sample = 40;
@@ -936,8 +986,10 @@ std::generator<int> readings() {
 int main() {
     auto source = readings();  // step 1: creates the generator; iteration starts the body.
     auto it = source.begin();
+    std::cout << "first value = " << *it << "\n";  // step 1/2: 40, paused at the first yield.
     if (*it != 40) return 1;
     ++it;               // step 2: resumes just after the first yield.
+    std::cout << "second value = " << *it << "\n";  // step 2: 41 after resuming.
     return *it == 41 ? 0 : 1;
 }
 ```
@@ -959,6 +1011,8 @@ A configuration written into the program can be checked before the program ever 
 3. For a value typed by a user at runtime, use a runtime check instead. Chapter 04 applies the same idea to parsing a configuration string known during the build.
 
 ```cpp
+#include <iostream>  // std::cout writes text to standard output.
+
 consteval int checked_threshold(int value) {  // step 1: immediate function.
     if (value <= 0) throw "threshold must be positive";  // step 2: -1 fails constant evaluation.
     return value;
@@ -967,7 +1021,9 @@ consteval int checked_threshold(int value) {  // step 1: immediate function.
 int main() {
     constexpr int threshold = checked_threshold(40);  // step 2: returns a usable constant.
     static_assert(threshold == 40);
+    std::cout << "threshold = " << threshold << "\n";
     // checked_threshold(-1);  // step 2/3: uncomment to see the compile-time rejection.
+    return threshold == 40 ? 0 : 1;
 }
 ```
 
@@ -988,6 +1044,7 @@ If a sensor reading can be negative, `-1` can't safely mean both “a real readi
 
 ```cpp
 #include <expected>  // std::expected, std::unexpected
+#include <iostream>  // std::cout writes text to standard output.
 
 enum class ReadingError { out_of_range };
 
@@ -1000,6 +1057,9 @@ std::expected<int, ReadingError> validate(int value) {  // step 1: success int o
 int main() {
     const auto cold = validate(-1);
     const auto invalid = validate(100);
+    std::cout << "validate(-1): has_value = " << cold.has_value() << ", value = " << *cold << "\n";
+    std::cout << "validate(100): has_value = " << invalid.has_value()
+              << ", error is out_of_range: " << (invalid.error() == ReadingError::out_of_range ? "yes" : "no") << "\n";
     return cold.has_value() && *cold == -1 && !invalid.has_value()  // step 3: test before use.
         && invalid.error() == ReadingError::out_of_range ? 0 : 1;
 }
@@ -1022,6 +1082,8 @@ Adding a distance to a duration makes no sense, but if both are plain `double`, 
 3. With no overload for mixed units and no implicit conversion between them, `distance + duration` has no matching operation.
 
 ```cpp
+#include <iostream>  // std::cout writes text to standard output.
+
 struct Meters { double value; };  // step 1: distinct types storing a double.
 struct Seconds { double value; };
 
@@ -1032,7 +1094,9 @@ constexpr Meters operator+(Meters left, Meters right) {  // step 2: defines that
 int main() {
     constexpr Meters distance = Meters{40} + Meters{2};
     static_assert(distance.value == 42);
+    std::cout << "distance.value = " << distance.value << "\n";
     // auto mixed = distance + Seconds{2};  // step 3: no matching operator.
+    return distance.value == 42 ? 0 : 1;
 }
 ```
 
@@ -1053,8 +1117,9 @@ One thread fills in a reading and another consumes it. The consumer has to learn
 3. When the acquire sees the released value, the two operations synchronize. The earlier `reading = 42` is ordered before the consumer's later read of `reading`.
 
 ```cpp
-#include <atomic>  // std::atomic, memory-order constants
-#include <thread>  // std::jthread, std::this_thread::yield
+#include <atomic>   // std::atomic, memory-order constants
+#include <iostream> // std::cout writes text to standard output.
+#include <thread>   // std::jthread, std::this_thread::yield
 
 int main() {
     int reading = 0;                 // step 1: a non-atomic value that needs ordering.
@@ -1065,6 +1130,7 @@ int main() {
     });
     while (!ready.load(std::memory_order_acquire))  // step 2/3: acquire load synchronizes.
         std::this_thread::yield();
+    std::cout << "reading = " << reading << "\n";
     return reading == 42 ? 0 : 1;
 }
 ```
@@ -1086,7 +1152,8 @@ A function locks a mutex and then discovers invalid data. It must unlock the mut
 3. Declare the guard where the protection is needed. A lock guard around the whole function would also protect work that doesn't use the shared data.
 
 ```cpp
-#include <mutex>  // std::mutex, std::lock_guard
+#include <iostream>  // std::cout writes text to standard output.
+#include <mutex>     // std::mutex, std::lock_guard
 
 bool store(std::mutex& mutex, int& reading, int value) {
     std::lock_guard guard(mutex);  // step 1: locks on creation (RAII).
@@ -1098,8 +1165,11 @@ bool store(std::mutex& mutex, int& reading, int value) {
 int main() {
     std::mutex mutex;
     int reading = 0;
-    return !store(mutex, reading, 100) && store(mutex, reading, 42)
-        && reading == 42 ? 0 : 1;
+    const bool rejected = !store(mutex, reading, 100);
+    const bool stored = store(mutex, reading, 42);
+    std::cout << "first store rejected: " << (rejected ? "yes" : "no")
+              << ", second stored: " << (stored ? "yes" : "no") << "\n";
+    return rejected && stored && reading == 42 ? 0 : 1;
 }
 ```
 
