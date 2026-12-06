@@ -725,6 +725,7 @@ int fallback() { return 40; }
 
 int main() {
     const int measured = 42;
+    // [measured] captures the variable by copy so the body can read it.
     std::function<int()> read = [measured] { return measured; };  // step 1: signature int().
     std::any saved = read();
     read = fallback;  // step 1/2: same signature, different target.
