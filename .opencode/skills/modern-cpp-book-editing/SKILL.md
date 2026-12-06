@@ -372,6 +372,34 @@ prevent it** here. Update the existing entry if it already covers the same cause
     terminals, notes); reserve width caps for prose lines (`ch` units, left-aligned),
     never for panels. Verify by measuring left edges of head/controls/deck/navbar per
     page — they must sit on the content edge at any width.
+24. **`decltype` of a bare name yields the declared type, not the expression's
+    category.** `decltype(p)` is `int` for an `int p`; reading an expression's value
+    category needs `decltype((p))` → `int&`. Chapter 11 hit this while cross-checking
+    `of()` against `decltype`, and the first prediction (bare `decltype` reads the
+    category) was wrong. Prevention: teach the id-expression rule next to every
+    `decltype` example, and measure both forms on the compiler before writing the
+    claim — the same probe also caught a wrong prediction for the function designator
+    `make_seed`, which is an **lvalue** (binds as a reference to function), not the
+    prvalue intuition suggests.
+25. **`constexpr` on the function does not make its argument a constant expression.**
+    `static_assert(takes_rvalue(edit + 1))` failed with C2131 ("read of a variable
+    outside its lifetime") because `+` reads `edit`'s value, and `edit` aliases a
+    runtime variable; `static_assert` tests compile-time evaluability, not the
+    predicate's truth. `std::move(p)` and bare `p` static_assert fine because they
+    only bind or re-cast and never read the value. Prevention: when a chapter claims
+    an expression "can be checked at compile time", compile the `static_assert` —
+    and check run-time-value expressions at run time or over a `constexpr` subject.
+26. **MSVC C4127 fires when a consteval result lands in a macro condition.**
+    `DEMO_CHECK(proven(...) == ...)` warned "conditional expression is constant"
+    because the consteval call makes the whole condition constant; a `const` local
+    still folds, so the store must be a **mutable** local. Prevention: in demo
+    checks whose condition is (or may be) constant-folded, store the result in a
+    mutable local first, then `DEMO_CHECK` the stored value.
+27. **A comma inside a `DEMO_CHECK(...)` argument splits the macro argument (C4002,
+    "too many actual parameters").** `DEMO_CHECK(std::is_same_v<A, B>)` parses as two
+    macro arguments. Prevention: wrap the whole condition in an extra paren pair —
+    `DEMO_CHECK((std::is_same_v<A, B>))` — whenever it contains a template argument
+    list or any top-level comma.
 
 ## Snippets: executable or explicitly dependent
 
