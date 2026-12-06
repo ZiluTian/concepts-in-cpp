@@ -320,43 +320,68 @@ int main() {
 
 ### keywords with more than one meaning
 
-`Counter(2)` deliberately constructs a counter. `Counter counter = 2;` looks like it assigns a number, so the example rejects that implicit conversion. The other keywords in this card also make particular promises about how code can be used.
+None of these keywords is decoration or an optimization hint — each one changes a specific rule the compiler follows, and several change by context. `static` at namespace scope changes linkage, inside a function it changes storage, and in a class it changes sharing. `noexcept` on a declaration is a promise; `noexcept(f())` in an expression is a question. The take-away: for every keyword, ask *which rule does this change, in this context?*
 
-1. **`inline`** — an exception to the one-definition rule (ODR): a function or variable can have matching definitions in multiple translation units under the ODR's conditions. The compiler may inline calls with or without this specifier.
-2. **`static`** — four meanings: namespace scope (internal linkage), function scope (persistent local, with dynamic initialization on first execution of the declaration), static data member (shared by instances), static member function (no `this`).
-3. **`volatile`** — makes accesses through a volatile-qualified expression observable, useful for interfaces such as memory-mapped hardware. It gives no atomicity or synchronization between threads.
-4. **`mutable`** — a member that may be modified inside a `const` method: bookkeeping (counters, caches, mutexes) that does not change the object's observable state.
-5. **`explicit`** — the constructor takes one argument but refuses implicit conversion: `Counter(2)` works, `Counter c = 2;` is ill-formed.
-6. **`override` / `final`** — `override` makes the compiler verify you really override a base virtual; `final` seals a method (no further overriding) or a class (no further derivation) — and lets the compiler devirtualize.
-7. **`noexcept`** — declares that exceptions cannot escape the function. If one does, C++ calls `std::terminate()` (the termination handler, declared in `<exception>`). The `noexcept` operator, as in `noexcept(f())`, checks whether a call is potentially throwing without running it.
+1. **`inline`** — relaxes the one-definition rule (ODR): a function or variable may have matching definitions in multiple translation units; the linker keeps one. Whether a call is actually inlined is the compiler's choice — the specifier is permission, not a speed request.
+2. **`static`** — changes storage or linkage, by context. Four meanings, none of them "fast": namespace scope gives internal linkage (one entity per translation unit), function scope gives a persistent local (initialized once), a static data member is shared by every instance, and a static member function has no `this`.
+3. **`volatile`** — makes every access observable: accesses through a volatile-qualified expression happen as written, useful for interfaces such as memory-mapped hardware. It gives no atomicity or synchronization between threads.
+4. **`mutable`** — carves an exception into `const`: a member that may be modified inside a `const` method — bookkeeping (counters, caches, mutexes) that does not change the object's observable state.
+5. **`explicit`** — refuses implicit conversion: the constructor takes one argument, `Counter(2)` works, but `Counter c = 2;` is ill-formed.
+6. **`override` / `final`** — verify or seal virtual dispatch: `override` makes the compiler verify you really override a base virtual; `final` seals a method (no further overriding) or a class (no further derivation) — and lets the compiler devirtualize.
+7. **`noexcept`** — a promise or a question, by syntax: as a specifier it declares that exceptions cannot escape the function — if one escapes, C++ calls `std::terminate()` (declared in `<exception>`); as an operator, `noexcept(f())` checks whether a call is potentially throwing without running it.
 
 ```cpp
 struct Base { virtual int draw() const { return 0; } };
-struct Circle final : Base {                 // step 6: final seals further derivation.
-    int draw() const override { return 1; }  // step 6: override verifies the base virtual.
-};
-struct Counter {
-    int value;
-    explicit Counter(int initial) : value(initial) {}  // step 5: refuses implicit conversion.
-    mutable int hits = 0;                       // step 4: writable inside a const method.
-    int read() const { ++hits; return value; }  // step 4: bookkeeping under const.
+struct Circle final : Base {                  // step 6: final seals further derivation.
+    int draw() const override { return 1; }   // step 6: override verifies the base virtual.
 };
 
+inline int clamp(int v) { return v < 0 ? 0 : v; }  // step 1: an inline function may be
+                                            // defined in every translation unit.
+
+int nextId() {
+    static int id = 0;               // step 2: a persistent local — one entity for the
+    return ++id;                     // whole program, initialized on first use.
+}
+
+struct Counter {
+    int value;
+    explicit Counter(int initial) : value(initial) { ++made; }
+                                            // step 5: refuses implicit conversion —
+                                            // Counter(2) works, Counter c = 2 is not.
+    mutable int hits = 0;                   // step 4: writable inside a const method.
+    int read() const { ++hits; return value; }  // step 4: bookkeeping under const.
+    inline static int made = 0;             // step 2: one entity shared by every instance.
+};
+
+int safe() noexcept { return 42; }    // step 7: the specifier — exceptions can't escape.
+int mayThrow() { return 7; }          // never promised not to throw (nothing throws here).
+static_assert(noexcept(safe()));      // step 7: the operator — asks without running.
+static_assert(!noexcept(mayThrow())); // no promise was made, so the answer is false.
+
 int main() {
-    const Counter counter(2);
+    volatile int status = 0;          // step 3: a memory-mapped-register stand-in; every
+    status = 1;                       // access through it is observable.
+    int seen = status;                // the read is observable too.
+    const Counter counter(2);         // step 5: direct-init calls the constructor;
+                                      // Counter c = 2 would be ill-formed.
     const Circle circle;
     const Base& base = circle;
-    return counter.read() == 2 && counter.hits == 1 && base.draw() == 1 ? 0 : 1;
+    int id = nextId();                // step 2: first call initializes id to 0, returns 1.
+    int second = nextId();            // step 2: the same entity persists — returns 2.
+    return clamp(seen) == 1 && counter.read() == 2 && counter.hits == 1
+        && base.draw() == 1 && id == 1 && second == 2
+        && Counter::made == 1 && safe() == 42 ? 0 : 1;
 }
 ```
 
 **Cost / pitfall:** protect shared mutable state with atomics or a mutex. `volatile` does not make a shared flag safe to read while another thread writes it.
 
-**Check:** why can `read()` increment `hits` on a const counter? → *The `mutable` declaration allows writes to that one member; `value` still can't be changed through the const object.*
+**Check:** `static int id` inside a function and `inline static int made` in a class — what rule does each change? → *The local gives `id` one persistent entity for the whole program; the member gives `made` one entity shared by every instance. Same keyword — the context chose the rule.*
 
 **If they follow up…**
 
-- **Q:** what are the four meanings of `static`? **A:** namespace-scope internal linkage; function-local static storage (initialized once, thread-safely since C++11); a static data member (one per class); a static member function (no `this`). None of them means "fast".
+- **Q:** does `inline` make a function faster? **A:** not necessarily. `inline` grants permission for the definition to appear in multiple translation units; whether a call is inlined is the compiler's own decision. The specifier changed an ODR rule, not a speed.
 - **Q:** can a `noexcept` function catch an exception internally? **A:** yes; termination occurs only if the exception escapes the function.
 - **Q:** when does `override` earn its keep? **A:** it turns silent bugs into compile errors — a typo'd signature would otherwise hide as a new non-overriding function instead of overriding.
 
@@ -365,10 +390,10 @@ int main() {
 The five traps interviewers fire, each with its mechanism — and the card that proves it in depth:
 
 1. **Reading an uninitialized local `int`** — `int x;` gives you no usable value. Reading it is undefined behavior through C++23; C++26 classifies this ordinary local-variable case as erroneous behavior. Write `int x{}` for zero.
-2. **Data races on non-atomics** — two threads touch the same memory, at least one writes, no synchronization → UB, not "slow". See *atomics & memory order*.
-3. **`const_cast` on a truly-const object** — writing through it is UB; legal only when the object was never const (casts card).
-4. **Strict-aliasing violations** — punning via `reinterpret_cast` + dereference is UB; use `std::bit_cast` or `memcpy`. See *the object model*.
-5. **Iterator invalidation** — `push_back` may reallocate; every iterator and reference into the old buffer dangles. See *algorithms over loops*.
+2. **Data races on non-atomics** — two threads touch the same memory, at least one writes, no synchronization → UB, not "slow". See [atomics & memory order](#atomics--memory-order).
+3. **`const_cast` on a truly-const object** — writing through it is UB; legal only when the object was never const (see [the four casts](#the-four-casts-one-job-each)).
+4. **Strict-aliasing violations** — punning via `reinterpret_cast` + dereference is UB; use `std::bit_cast` or `memcpy`. See [the object model](#the-object-model).
+5. **Iterator invalidation** — `push_back` may reallocate; every iterator and reference into the old buffer dangles. See [algorithms over loops](#algorithms-over-loops).
 
 ```cpp
 #include <vector>  // std::vector is a resizable contiguous array.
@@ -376,8 +401,8 @@ The five traps interviewers fire, each with its mechanism — and the card that 
 int main() {
     int x{};                   // trap 1: value-initialize instead of reading garbage.
     std::vector<int> values{1, 2};
-    values.push_back(3);       // trap 5: append before taking an iterator.
-    auto first = values.begin();  // trap 5: iterator into the current buffer.
+    values.push_back(3);          // trap 5: append BEFORE taking an iterator — the safe order.
+    auto first = values.begin();  // trap 5: taken after the append; it sees the current buffer.
     return x == 0 && *first == 1 ? 0 : 1;
 }
 ```
@@ -406,6 +431,7 @@ If a class owns a dynamic allocation, an ordinary member-by-member copy of a raw
 3. Prefer the **rule of zero**: put ownership in a member that already manages it. This example uses `std::unique_ptr<int>` from `<memory>`, an exclusive owner that can move but cannot copy.
 
 ```cpp
+#include <iostream>     // std::cout writes text to standard output.
 #include <memory>       // std::unique_ptr, std::make_unique
 #include <type_traits>  // std::is_copy_constructible_v
 #include <utility>      // std::move
@@ -416,6 +442,10 @@ static_assert(!std::is_copy_constructible_v<Owner>);  // step 3: unique_ptr cann
 int main() {
     Owner source{std::make_unique<int>(42)};
     Owner target = std::move(source);  // step 2: move transfers ownership via the member's move.
+    // The move's effect is now observable: the source is emptied, the target holds the value.
+    std::cout << "source.value after the move: " << (source.value == nullptr ? "null" : "set") << "\n";
+    int transferred = target.value ? *target.value : -1;
+    std::cout << "target.value reads " << transferred << "\n";
     return !source.value && target.value && *target.value == 42 ? 0 : 1;
 }
 ```
