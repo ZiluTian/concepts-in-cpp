@@ -1,4 +1,4 @@
-# concepts-in-cpp
+# Concepts in C++
 
 **A study book of modern C++ — eleven self-contained chapters, each one an
 interview-prep deep dive into a C++20/23/26 feature cluster, built, tested, and
