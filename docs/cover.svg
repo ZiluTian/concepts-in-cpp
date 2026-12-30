@@ -1,0 +1,18 @@
+<svg viewBox="0 0 400 340" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<linearGradient id="cover" x2="1" y2="1"><stop stop-color="#18596c"/><stop offset="1" stop-color="#0a2637"/></linearGradient>
+<pattern id="dots" width="15" height="15" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1" fill="#71d4d5" opacity=".38"/></pattern>
+</defs>
+<rect width="400" height="340" fill="url(#dots)"/>
+<g stroke="#60e3e1" stroke-linejoin="round" stroke-width="1.6">
+<path d="M53 170 241 66l114 61v46L168 281 53 217Z" fill="#103648"/>
+<path d="M53 170v47l115 64v-47Z" fill="#147284"/>
+<path d="M168 234v47l187-108v-46Z" fill="#b4edeb"/>
+<path d="M168 243 355 136m-187 116 187-107m-187 116 187-107m-187 116 187-107" stroke="#418597" stroke-width="1"/>
+<path d="M48 168 239 58l121 67-191 111Z" fill="url(#cover)"/>
+<path d="m63 160 121 68M64 181v29l91 51v-30" fill="none"/>
+<path d="M247 191v59l12-15 13 2v-60Z" fill="#ffbe62" stroke="#ffbe62"/>
+<g transform="matrix(.93 -.54 .93 .53 146 162)" fill="none" stroke="#c9fff6" stroke-width="8">
+<path d="M34-21a25 25 0 1 0 0 42M48 0h30M63-15v30M90 0h30M105-15v30"/>
+</g>
+</g></svg>

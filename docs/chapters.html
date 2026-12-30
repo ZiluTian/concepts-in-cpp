@@ -19,47 +19,33 @@
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="bg"></div>
-<div class="grid-overlay"></div>
-<div class="scanlines"></div>
 
-<nav>
+
+
+<nav aria-label="Book">
   <div class="wrap nav-in">
-    <div class="brand">
-      <span class="dot"></span>
-      <span class="path">~/</span><b>Concepts in C++</b>
+    <a class="brand" href="index.html">Concepts in C++</a>
+    <button id="menu" aria-expanded="false" aria-controls="links">Menu</button>
+    <div class="nav-links" id="links">
+      <a href="index.html">Home</a>
+      <a href="primer.html">Primer</a>
+      <a href="chapters.html" aria-current="page">Chapters</a>
+      <a href="dictionary.html">Dictionary</a>
+      <a href="index.html#notes">Field notes</a>
     </div>
-    <div class="nav-links">
-      <a href="index.html">front</a>
-      <a href="primer.html">primer</a>
-      <a href="dictionary.html">dictionary</a>
-      <a href="chapters.html">chapters</a>
-      <a href="index.html#notes">field-notes</a>
-      <a class="book-repo" href="https://github.com/ZiluTian/concepts-in-cpp">github / ZiluTian/concepts-in-cpp</a>
-    </div>
+    <a class="book-repo" href="https://github.com/ZiluTian/concepts-in-cpp">github / ZiluTian/concepts-in-cpp</a>
   </div>
 </nav>
 
 <main id="main" tabindex="-1">
 <section class="wrap" id="chapters">
   <div class="sec-head">
-    <div class="lbl">the curriculum</div>
-    <h2>Eleven chapters, taught deeply — eight feature clusters, the core language itself, a security tour through the CWE Top 25, and value categories.</h2>
+    <h2>Chapters</h2>
       <a rel="author" href="/concepts-in-cpp/author.html" style="display:inline-flex;align-items:center;gap:10px;margin:8px 0 16px;font:600 15px/1.4 system-ui;letter-spacing:0;text-transform:none;color:inherit;text-decoration:none"><span aria-hidden="true" style="display:inline-grid;place-items:center;border:1.5px solid currentColor;border-radius:7px;width:27px;height:27px;font: bold 14px/1 monospace;letter-spacing:-1px;transform:rotate(-6deg)">ZT</span>Zilu Tian</a>
-    <p>Each chapter is a standalone project: a motivating README, a header-only
-       library, a self-checking demo, and a CTest target. Choose a chapter to read it here.</p>
+    <p>Choose a chapter to read the lesson, explore its source code and run the tests.</p>
   </div>
-  <div class="cards" id="cards"></div>
-  <noscript><p><a href="https://github.com/ZiluTian/concepts-in-cpp#the-study-path">Browse all chapters on GitHub</a>.</p></noscript>
-</section>
-
-<section class="wrap" id="depth">
-  <div class="sec-head">
-    <div class="lbl">in depth</div>
-    <h2>Chapter by chapter, explained.</h2>
-    <p>The full teaching text for each chapter — motivation, mechanism, worked
-        examples, and the interview takeaways. Open a chapter to load its lesson.</p>
-  </div>
-  <div id="depth-list"></div>
+  <noscript><a href="https://github.com/ZiluTian/concepts-in-cpp#the-study-path">Browse chapters on GitHub</a></noscript>
+  <div id="depth"><div id="depth-list"></div></div>
 </section>
 </main>
 <footer>

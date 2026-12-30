@@ -19,31 +19,28 @@
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="bg"></div>
-<div class="grid-overlay"></div>
-<div class="scanlines"></div>
 
-<nav>
+
+
+<nav aria-label="Book">
   <div class="wrap nav-in">
-    <div class="brand">
-      <span class="dot"></span>
-      <span class="path">~/</span><b>Concepts in C++</b>
+    <a class="brand" href="index.html">Concepts in C++</a>
+    <button id="menu" aria-expanded="false" aria-controls="links">Menu</button>
+    <div class="nav-links" id="links">
+      <a href="index.html">Home</a>
+      <a href="primer.html" aria-current="page">Primer</a>
+      <a href="chapters.html">Chapters</a>
+      <a href="dictionary.html">Dictionary</a>
+      <a href="index.html#notes">Field notes</a>
     </div>
-    <div class="nav-links">
-      <a href="index.html">front</a>
-      <a href="primer.html">primer</a>
-      <a href="dictionary.html">dictionary</a>
-      <a href="chapters.html">chapters</a>
-      <a href="index.html#notes">field-notes</a>
-      <a class="book-repo" href="https://github.com/ZiluTian/concepts-in-cpp">github / ZiluTian/concepts-in-cpp</a>
-    </div>
+    <a class="book-repo" href="https://github.com/ZiluTian/concepts-in-cpp">github / ZiluTian/concepts-in-cpp</a>
   </div>
 </nav>
 
 <main id="main" tabindex="-1">
 <section class="wrap" id="primer">
   <div class="sec-head">
-    <div class="lbl">the ideas, in plain english</div>
-    <h2>A C++ primer before you dive in.</h2>
+    <h2>C++ primer</h2>
       <a rel="author" href="/concepts-in-cpp/author.html" style="display:inline-flex;align-items:center;gap:10px;margin:8px 0 16px;font:600 15px/1.4 system-ui;letter-spacing:0;text-transform:none;color:inherit;text-decoration:none"><span aria-hidden="true" style="display:inline-grid;place-items:center;border:1.5px solid currentColor;border-radius:7px;width:27px;height:27px;font: bold 14px/1 monospace;letter-spacing:-1px;transform:rotate(-6deg)">ZT</span>Zilu Tian</a>
     <p>Start with the language model, then use the cards to test one idea at a time.</p>
   </div>

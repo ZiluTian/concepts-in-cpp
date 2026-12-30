@@ -236,22 +236,9 @@ const CHAPTERS = [
  ];
 
 // ---- render chapters ----------------------------------------------------
-const cardsEl = document.getElementById('cards');
+
 const ghBase = "https://github.com/ZiluTian/concepts-in-cpp/tree/main/";
 const text = value => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-if(cardsEl){
-  cardsEl.innerHTML = CHAPTERS.map(c => `
-    <a class="card" href="#chapter-${c.n}">
-      <div class="num">${c.n}</div>
-      <h3><span class="hash">#</span>${c.title}</h3>
-      <div class="theme">${c.theme}</div>
-      <p class="explain">${text(c.explain)}</p>
-      <div class="learn-label">what it proves</div>
-      <div class="tags">${c.learn.map(t=>`<span class="tag">${text(t)}</span>`).join('')}</div>
-      <div class="read">read the full chapter →</div>
-    </a>`).join('');
-}
-
 // ---- in-depth chapter articles (rendered from the book) -----------------
 const RAW = "https://raw.githubusercontent.com/ZiluTian/concepts-in-cpp/main/";
 const depthEl = document.getElementById('depth-list');
@@ -260,10 +247,13 @@ if(depthEl){
     <details class="chapter" id="chapter-${c.n}">
       <summary class="chead">
         <span class="cnum">${c.n}</span>
-        <span class="ctitle">${c.title}</span>
-        <span class="ctheme">${c.theme}</span>
+        <span class="ctitle">${text(c.theme)}</span>
       </summary>
-      <a class="cread" href="${ghBase}${c.dir}">Read ${c.title} on GitHub →</a>
+      <div class="overview">
+        <a rel="author" href="author.html">Zilu Tian</a> · <a href="${ghBase}${c.dir}">Chapter source</a>
+        <p>${text(c.explain)}</p>
+        <details><summary>Topics covered</summary><ul>${c.learn.map(t=>`<li>${text(t)}</li>`).join('')}</ul></details>
+      </div>
       <div class="cbody" id="cbody-${c.n}"></div>
     </details>`).join('');
 }
@@ -379,3 +369,15 @@ if(bootEl){
 
 // ---- syntax highlighting (graceful if CDN blocked) ----------------------
 if(window.hljs){ hljs.highlightAll(); }
+const menu = document.getElementById('menu');
+function toggleMenu(open){
+  menu.setAttribute('aria-expanded',String(open));
+}
+menu.addEventListener('click',()=>toggleMenu(menu.getAttribute('aria-expanded')!=='true'));
+document.addEventListener('click',e=>{if(!menu.contains(e.target))toggleMenu(false)});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape' && menu.getAttribute('aria-expanded')==='true'){
+    toggleMenu(false);
+    menu.focus();
+  }
+});

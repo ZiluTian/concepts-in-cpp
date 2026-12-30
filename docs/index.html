@@ -19,23 +19,21 @@
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
 <div class="bg"></div>
-<div class="grid-overlay"></div>
-<div class="scanlines"></div>
 
-<nav>
+
+
+<nav aria-label="Book">
   <div class="wrap nav-in">
-    <div class="brand">
-      <span class="dot"></span>
-      <span class="path">~/</span><b>Concepts in C++</b>
+    <a class="brand" href="index.html">Concepts in C++</a>
+    <button id="menu" aria-expanded="false" aria-controls="links">Menu</button>
+    <div class="nav-links" id="links">
+      <a href="index.html" aria-current="page">Home</a>
+      <a href="primer.html">Primer</a>
+      <a href="chapters.html">Chapters</a>
+      <a href="dictionary.html">Dictionary</a>
+      <a href="index.html#notes">Field notes</a>
     </div>
-    <div class="nav-links">
-      <a href="index.html">front</a>
-      <a href="primer.html">primer</a>
-      <a href="dictionary.html">dictionary</a>
-      <a href="chapters.html">chapters</a>
-      <a href="index.html#notes">field-notes</a>
-      <a class="book-repo" href="https://github.com/ZiluTian/concepts-in-cpp">github / ZiluTian/concepts-in-cpp</a>
-    </div>
+    <a class="book-repo" href="https://github.com/ZiluTian/concepts-in-cpp">github / ZiluTian/concepts-in-cpp</a>
   </div>
 </nav>
 
@@ -43,27 +41,28 @@
 <header class="wrap">
   <div class="hero-grid">
     <div>
-      <div class="kicker">modern c++ · interview prep · study book</div>
-      <h1><span class="grad">Concepts</span> in <span class="cpp">C<span class="cpp">++</span></span></h1>
+      <h1>Concepts in <span class="cpp">C++</span></h1>
       <a rel="author" href="/concepts-in-cpp/author.html" style="display:inline-flex;align-items:center;gap:10px;margin:8px 0 16px;font:600 15px/1.4 system-ui;letter-spacing:0;text-transform:none;color:inherit;text-decoration:none"><span aria-hidden="true" style="display:inline-grid;place-items:center;border:1.5px solid currentColor;border-radius:7px;width:27px;height:27px;font: bold 14px/1 monospace;letter-spacing:-1px;transform:rotate(-6deg)">ZT</span>Zilu Tian</a>
-      <p class="tagline">
-        Eleven self-contained chapters that teach C++20/23/26 <b>deeply</b> —
-        every claim proven <b>at compile time</b> with <b>static_assert</b> and
-        <b>at run time</b> with an always-on <b>DEMO_CHECK</b>. No external deps.
-        Built, tested, and run on real hardware.
-      </p>
-      <div class="badges">
-        <span class="badge"><span class="c">◆</span> C++20 / 23 / 26</span>
-        <span class="badge"><span class="g">✓</span> /W4 clean</span>
-        <span class="badge"><span class="g">✓</span> CTest 12/12</span>
-        <span class="badge"><span class="a">▲</span> MSVC 14.44</span>
-        <span class="badge"><span class="c">λ</span> header-only</span>
-      </div>
+      <p class="tagline">Learn modern C++ by building eleven small projects, from a geometry library to a coroutine scheduler. Each project includes tests you can run yourself.</p>
       <div class="cta">
-        <a class="btn primary" href="primer.html">Start with the primer →</a>
+        <a class="btn primary" href="primer.html">Start reading</a>
         <a class="btn ghost" href="chapters.html">Browse chapters</a>
       </div>
     </div>
+    <img class="cover" src="cover.svg" width="400" height="340" alt="">
+  </div>
+</header>
+<section class="wrap" id="book">
+  <h2>Study guide</h2>
+  <div class="guide">
+    <a href="primer.html"><b>Primer</b><span>Review types, object lifetimes and move semantics.</span></a>
+    <a href="chapters.html"><b>Chapters</b><span>Build and test projects using C++20, C++23 and C++26.</span></a>
+    <a href="dictionary.html"><b>Dictionary</b><span>Look up a keyword, library type or function signature.</span></a>
+    <a href="#rehearsal"><b>Interview practice</b><span>Answer a question, flip the card and check your reasoning.</span></a>
+  </div>
+  <details class="build" id="stats">
+    <summary>Build details and demo output</summary>
+    <p>MSVC 14.44 · 23 build targets · 12 tests passed · No warnings at /W4</p>
     <div class="term">
       <div class="term-bar">
         <span class="t r"></span><span class="t y"></span><span class="t g"></span>
@@ -71,69 +70,10 @@
       </div>
       <div class="term-body" id="boot" aria-hidden="true"></div>
     </div>
-  </div>
-</header>
-<section class="wrap" id="stats">
-  <div class="stats">
-    <div class="stat"><div class="v">11</div><div class="k">chapters</div></div>
-    <div class="stat"><div class="v g">23</div><div class="k">build targets</div></div>
-    <div class="stat"><div class="v g">12/12</div><div class="k">ctest passed</div></div>
-    <div class="stat"><div class="v a">0</div><div class="k">warnings (/W4)</div></div>
-    <div class="stat"><div class="v">C++26</div><div class="k">/std:c++latest</div></div>
-  </div>
-</section>
-<section class="wrap" id="book">
-  <div class="sec-head">
-    <div class="lbl">the big picture</div>
-    <h2>One book, four rooms.</h2>
-    <p>Eleven chapters, one primer, one dictionary, one rehearsal deck — the same
-       house seen from four doors. Suggested path:
-       <code>00 (primer) → 01 → 02 → … → 10 → 11</code>, or jump straight to
-       the gap you need to close.</p>
-  </div>
-  <div class="cards">
-    <a class="card" href="primer.html">
-      <div class="num">00</div>
-      <h3><span class="hash">#</span>primer</h3>
-      <div class="theme">The language, in plain English</div>
-      <p class="explain">The foundation every chapter leans on: the abstract machine, value categories, deduction, the rule of five, move semantics, the object model, containers, atomics, RAII. Deck cards end with the follow-up questions an interviewer asks next, and every example runs.</p>
-      <div class="learn-label">start here</div>
-      <div class="tags"><span class="tag">mind map</span><span class="tag">runnable cards</span><span class="tag">follow-up Q&amp;A</span></div>
-      <div class="read">open the primer →</div>
-    </a>
-    <a class="card" href="dictionary.html">
-      <div class="num">A–Z</div>
-      <h3><span class="hash">#</span>dictionary</h3>
-      <div class="theme">Every important name, defined</div>
-      <p class="explain">One sentence and the signature to remember for every standard entity and keyword the primer names — so an interviewer can ask by name and you answer cold.</p>
-      <div class="learn-label">know them cold</div>
-      <div class="tags"><span class="tag">signatures</span><span class="tag">one-sentence definitions</span></div>
-      <div class="read">open the dictionary →</div>
-    </a>
-    <a class="card" href="chapters.html">
-      <div class="num">11</div>
-      <h3><span class="hash">#</span>chapters</h3>
-      <div class="theme">Eleven chapters, taught deeply</div>
-      <p class="explain">Each chapter is a standalone, dependency-free project: concepts, ranges, coroutines, consteval, expected, lock-free concurrency, a capstone tinydb, RAII, core C++ internals, a security tour through the CWE Top 25, and value categories — the full lesson text rendered here.</p>
-      <div class="learn-label">read in order</div>
-      <div class="tags"><span class="tag">bite-sized lessons</span><span class="tag">self-checking demos</span></div>
-      <div class="read">browse chapters →</div>
-    </a>
-    <a class="card" href="#rehearsal">
-      <div class="num">❓</div>
-      <h3><span class="hash">#</span>rehearsal</h3>
-      <div class="theme">Interview rehearsal</div>
-      <p class="explain">One flashcard per question: flip it, answer out loud, check, then open the chapters the card points at. The room where reading becomes saying.</p>
-      <div class="learn-label">say it out loud</div>
-      <div class="tags"><span class="tag">flip cards</span><span class="tag">follow-up chains</span></div>
-      <div class="read">jump to the deck →</div>
-    </a>
-  </div>
-</section>
-<section class="wrap" id="demo">
+<section id="demo">
   <div class="sec-head">
     <div class="lbl">it actually runs</div>
-    <h2>Every demo is a self-checking tour.</h2>
+    <h2>Resource management demo</h2>
     <p>Demos print what they prove and exit non-zero on the first failure.
        This is real output from <code style="color:var(--cyan2)">demo08</code> (RAII).</p>
   </div>
@@ -153,10 +93,12 @@
     </div>
   </div>
 </section>
+  </details>
+</section>
 <section class="wrap" id="notes">
   <div class="sec-head">
-    <div class="lbl">field notes</div>
-    <h2>The traps this book documents.</h2>
+
+    <h2>Field notes</h2>
     <p>Real MSVC / standard-library gotchas hit while building — the kind that
        only show up when you actually compile and run. Each chapter's README has more.</p>
   </div>
